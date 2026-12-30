@@ -1,0 +1,8 @@
+{
+  "name": "Remix Dekhil Dental Lab",
+  "description": "Site officiel du laboratoire de prothèse dentaire Dekhil Dental Lab à Hammam-Sousse : prestations, grille tarifaire complète en DT, estimateur de devis et contact.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

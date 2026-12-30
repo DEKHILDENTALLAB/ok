@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "DoctorProfile": {
+      "title": "DoctorProfile",
+      "description": "Profil privé d'un médecin / cabinet dentaire inscrit sur Dekhil Dental Lab.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth du praticien.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Adresse e-mail du médecin.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Nom complet du praticien.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "clinicName": {
+          "type": "string",
+          "description": "Nom du cabinet ou de la clinique.",
+          "maxLength": 140
+        },
+        "phone": {
+          "type": "string",
+          "description": "Numéro de téléphone du cabinet.",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création du profil."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de dernière mise à jour."
+        }
+      },
+      "required": ["uid", "email", "fullName", "createdAt", "updatedAt"]
+    },
+    "OrderRecord": {
+      "title": "OrderRecord",
+      "description": "Historique des demandes / commandes envoyées par un médecin connecté.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID du médecin propriétaire de la commande.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "doctorName": {
+          "type": "string",
+          "description": "Nom du praticien.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "clinicName": {
+          "type": "string",
+          "description": "Nom du cabinet.",
+          "maxLength": 140
+        },
+        "patientName": {
+          "type": "string",
+          "description": "Nom ou initiales du patient.",
+          "maxLength": 120
+        },
+        "requestType": {
+          "type": "string",
+          "enum": ["decouverte", "devis", "empreinte", "reparation", "renseignement"],
+          "description": "Objet de la demande."
+        },
+        "selectedTeeth": {
+          "type": "array",
+          "description": "Numéros FDI des dents sélectionnées (max 32)."
+        },
+        "shadeCode": {
+          "type": "string",
+          "description": "Teinte VITA Lumin Vacuum choisie.",
+          "maxLength": 20
+        },
+        "estimateSummary": {
+          "type": "string",
+          "description": "Résumé textuel des prestations estimées.",
+          "maxLength": 1000
+        },
+        "estimateTotalDisplay": {
+          "type": "string",
+          "description": "Total indicatif formaté en DT.",
+          "maxLength": 32
+        },
+        "attachmentNames": {
+          "type": "array",
+          "description": "Noms des fichiers STL et photos joints (max 15)."
+        },
+        "deliveryStatus": {
+          "type": "string",
+          "enum": ["envoye", "manuel"],
+          "description": "Statut d'envoi de la notification e-mail."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création de la commande."
+        }
+      },
+      "required": ["ownerId", "doctorName", "requestType", "deliveryStatus", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/DoctorProfile"
+      },
+      "description": "Profil privé du médecin connecté (PII strictement réservée au propriétaire)."
+    },
+    "/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/OrderRecord"
+      },
+      "description": "Historique des commandes prothétiques rattachées au compte du médecin."
+    }
+  }
+}
