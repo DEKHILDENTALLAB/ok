@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeBridgeCalloutGeometry,
   computeBridgeGroups,
   getAdjacentSelectedPairs,
   makeBridgeKey,
@@ -126,4 +127,28 @@ test('toggleBridgeLink, pruneBridgeLinks, and computeBridgeGroups maintain exoca
   const pruned = pruneBridgeLinks(['16-15', '15-14', '21-22'], ['14', '16', '21', '22']);
   assert.deepEqual(pruned, ['21-22']);
 });
+
+test('computeBridgeCalloutGeometry places callout pill inside arch interior clear of center text', () => {
+  const samples: Array<[number, number]> = [
+    [280, 70],   // 11-21 upper anterior
+    [161, 168],  // 16-15 upper posterior
+    [143, 235],  // 18-17 near midline
+    [280, 466],  // 41-31 lower anterior
+    [400, 360],  // 35-36 lower right side
+  ];
+
+  for (const [mx, my] of samples) {
+    const g = computeBridgeCalloutGeometry(mx, my);
+    // Pill stays clear of center readout band (y: 252..288)
+    assert.ok(
+      g.pillY + g.pillHeight <= 246 || g.pillY >= 294,
+      `Callout overlapped center readout for (${mx},${my}): pillY=${g.pillY}`
+    );
+    // Arrow tip points closer to connector than arrow start
+    const distTip = Math.hypot(g.tipX - mx, g.tipY - my);
+    const distStart = Math.hypot(g.startX - mx, g.startY - my);
+    assert.ok(distTip < distStart, `Expected arrow tip closer to connector for (${mx},${my})`);
+  }
+});
+
 

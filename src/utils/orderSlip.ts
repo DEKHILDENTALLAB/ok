@@ -545,3 +545,145 @@ export function buildOrderSlipEmailHtml(
   </body>
 </html>`;
 }
+
+export interface SavedOrderLike {
+  id: string;
+  doctorName: string;
+  clinicName?: string;
+  patientName?: string;
+  requestType: string;
+  selectedTeeth: string[];
+  shadeCode?: string;
+  estimateSummary?: string;
+  estimateTotalDisplay?: string;
+  attachmentNames: string[];
+  deliveryStatus: 'envoye' | 'manuel';
+  createdAtMs: number;
+}
+
+export interface SavedOrderSlipContext {
+  requestTypeLabel: string;
+  phone?: string;
+  email?: string;
+  fallbackDoctorName?: string;
+  fallbackClinicName?: string;
+}
+
+const ORDER_SLIP_CACHE_KEY = 'dekhil-dental-lab-order-slips-v1';
+const ORDER_SLIP_CACHE_LIMIT = 25;
+
+/**
+ * Reconstructs a printable/previewable OrderSlipData from a saved Firestore order summary.
+ */
+export function buildOrderSlipFromSavedOrder(
+  ord: SavedOrderLike,
+  context: SavedOrderSlipContext
+): OrderSlipData {
+  const createdDate = new Date(ord.createdAtMs || Date.now());
+  const attachments: OrderSlipAttachment[] = ord.attachmentNames.map((filename) => ({
+    filename,
+    sizeLabel: '',
+    kind: /\.(stl|obj|ply|zip)$/i.test(filename) ? 'stl' : 'photo',
+  }));
+
+  const notesParts: string[] = [];
+  if (ord.estimateSummary && ord.estimateSummary.trim()) {
+    notesParts.push(ord.estimateSummary.trim());
+  }
+  if (ord.estimateTotalDisplay && ord.estimateTotalDisplay.trim()) {
+    notesParts.push(`Total indicatif : ${ord.estimateTotalDisplay.trim()} DT`);
+  }
+
+  return {
+    orderNumber: generateOrderNumber(createdDate, ord.id.slice(-4)),
+    orderDate: formatFrenchDate(createdDate),
+    requestTypeLabel: context.requestTypeLabel,
+    doctorName: ord.doctorName || context.fallbackDoctorName || 'Praticien',
+    clinicName: ord.clinicName || context.fallbackClinicName || undefined,
+    phone: context.phone || '—',
+    email: context.email || undefined,
+    patientName: ord.patientName || undefined,
+    shadeCode: ord.shadeCode || undefined,
+    selectedTeeth: [...ord.selectedTeeth],
+    attachments: attachments.length > 0 ? attachments : undefined,
+    notes: notesParts.length > 0 ? notesParts.join('\n') : undefined,
+  };
+}
+
+export function saveCachedOrderSlip(orderId: string, slip: OrderSlipData): void {
+  if (typeof window === 'undefined' || !orderId) return;
+  try {
+    const raw = window.localStorage.getItem(ORDER_SLIP_CACHE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, OrderSlipData>) : {};
+    const next: Record<string, OrderSlipData> = { [orderId]: slip };
+    let count = 1;
+    for (const [k, v] of Object.entries(parsed)) {
+      if (k === orderId || count >= ORDER_SLIP_CACHE_LIMIT) continue;
+      next[k] = v;
+      count += 1;
+    }
+    window.localStorage.setItem(ORDER_SLIP_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
+export function readCachedOrderSlip(orderId: string): OrderSlipData | null {
+  if (typeof window === 'undefined' || !orderId) return null;
+  try {
+    const raw = window.localStorage.getItem(ORDER_SLIP_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, OrderSlipData>;
+    return parsed[orderId] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export interface PreviewAnchorRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+export interface PreviewPanelPosition {
+  left: number;
+  top: number;
+  maxHeight: number;
+}
+
+/**
+ * Positions the floating order-slip hover preview beside the hovered row
+ * (preferring the left side on desktop, then right, then centered) while
+ * keeping it strictly inside the viewport bounds.
+ */
+export function computeOrderPreviewPosition(
+  anchor: PreviewAnchorRect,
+  viewportWidth: number,
+  viewportHeight: number,
+  panelWidth = 400,
+  estimatedPanelHeight = 600,
+  margin = 12,
+  gap = 12
+): PreviewPanelPosition {
+  const effectiveWidth = Math.min(panelWidth, Math.max(240, viewportWidth - margin * 2));
+  const maxHeight = Math.max(220, viewportHeight - margin * 2);
+  const clampedHeight = Math.min(estimatedPanelHeight, maxHeight);
+
+  let left: number;
+  if (anchor.left - gap - effectiveWidth >= margin) {
+    left = anchor.left - gap - effectiveWidth;
+  } else if (anchor.right + gap + effectiveWidth <= viewportWidth - margin) {
+    left = anchor.right + gap;
+  } else {
+    left = Math.max(margin, Math.round((viewportWidth - effectiveWidth) / 2));
+  }
+
+  const desiredTop = anchor.top - 24;
+  const maxTop = Math.max(margin, viewportHeight - margin - clampedHeight);
+  const top = Math.min(Math.max(margin, desiredTop), maxTop);
+
+  return { left, top, maxHeight };
+}
+

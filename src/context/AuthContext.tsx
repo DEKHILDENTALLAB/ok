@@ -39,6 +39,7 @@ import {
   handleFirestoreError,
   logFirestoreError,
 } from '../lib/firebase';
+import { saveCachedOrderSlip, type OrderSlipData } from '../utils/orderSlip';
 
 export interface DoctorProfile {
   uid: string;
@@ -102,7 +103,7 @@ interface AuthContextValue {
     clinicName: string;
     phone: string;
   }) => Promise<void>;
-  recordOrder: (payload: NewOrderPayload) => Promise<void>;
+  recordOrder: (payload: NewOrderPayload, slipSnapshot?: OrderSlipData) => Promise<void>;
   refreshOrders: () => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -490,7 +491,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const recordOrder = useCallback(
-    async (payload: NewOrderPayload) => {
+    async (payload: NewOrderPayload, slipSnapshot?: OrderSlipData) => {
       const current = auth.currentUser;
       if (!current) return;
 
@@ -511,6 +512,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           deliveryStatus: payload.deliveryStatus,
           createdAt: serverTimestamp(),
         });
+        if (slipSnapshot) {
+          saveCachedOrderSlip(safeId, slipSnapshot);
+        }
         await loadOrdersForUser(current.uid);
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, docPath);

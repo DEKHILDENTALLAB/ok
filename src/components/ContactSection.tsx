@@ -59,6 +59,14 @@ interface ContactSectionProps {
 
 type RequestType = 'decouverte' | 'devis' | 'empreinte' | 'renseignement' | 'reparation';
 
+const REQUEST_TYPE_LABELS: Record<RequestType, string> = {
+  decouverte: 'Offre de découverte (−50 % sur 1ère commande)',
+  devis: 'Demande de devis',
+  empreinte: 'Envoi / collecte d’empreinte',
+  reparation: 'Réparation / urgence',
+  renseignement: 'Renseignement technique',
+};
+
 interface FormErrors {
   fullName?: string;
   phone?: string;
@@ -517,19 +525,63 @@ export function ContactSection({
           includeEstimate && estimate.length > 0
             ? estimate.map((entry) => `${entry.quantity}x ${entry.item.name}`).join(', ')
             : '';
-        void recordOrder({
-          doctorName: fullName.trim(),
-          clinicName: clinicName.trim(),
-          patientName: patientName.trim(),
-          requestType,
-          selectedTeeth: sortTeeth(selectedTeeth),
-          shadeCode: shadeCode.trim(),
-          estimateSummary: estimateSummaryText,
-          estimateTotalDisplay:
-            includeEstimate && estimate.length > 0 ? formatMillimes(estimateTotal) : '',
-          attachmentNames: [...stlFiles, ...shadePhotos].map((f) => f.name),
-          deliveryStatus: deliveryOk ? 'envoye' : 'manuel',
-        }).catch(() => {
+        const submittedAt = new Date();
+        const requestLabel = REQUEST_TYPE_LABELS[requestType] || 'Demande laboratoire';
+        const slipSnapshot: OrderSlipData = {
+          orderNumber: generateOrderNumber(submittedAt),
+          orderDate: formatFrenchDate(submittedAt),
+          deliveryDate: formattedDeliveryDate || undefined,
+          requestTypeLabel: requestLabel,
+          doctorName: fullName.trim() || 'Praticien',
+          clinicName: clinicName.trim() || undefined,
+          phone: phone.trim() || '—',
+          email: email.trim() || undefined,
+          patientName: patientName.trim() || undefined,
+          shadeCode: shadeCode.trim() || undefined,
+          selectedTeeth: sortedTeethForSubmit,
+          bridgeLinks: prunedBridges.length > 0 ? prunedBridges : undefined,
+          restorations: restorationsPayload.length > 0 ? restorationsPayload : undefined,
+          estimateItems:
+            includeEstimate && estimate.length > 0
+              ? estimate.map((entry) => ({
+                  name: entry.item.name,
+                  quantity: entry.quantity,
+                  unitFormatted: formatMillimes(entry.item.priceMillimes),
+                  subtotalFormatted: formatMillimes(entry.item.priceMillimes * entry.quantity),
+                }))
+              : undefined,
+          estimateTotalFormatted:
+            includeEstimate && estimate.length > 0 ? formatMillimes(estimateTotal) : undefined,
+          attachments: [
+            ...stlFiles.map((f) => ({
+              filename: f.name,
+              sizeLabel: formatFileSize(f.sizeBytes),
+              kind: 'stl' as const,
+            })),
+            ...shadePhotos.map((f) => ({
+              filename: f.name,
+              sizeLabel: formatFileSize(f.sizeBytes),
+              kind: 'photo' as const,
+            })),
+          ],
+          notes: message.trim() || undefined,
+        };
+        void recordOrder(
+          {
+            doctorName: fullName.trim(),
+            clinicName: clinicName.trim(),
+            patientName: patientName.trim(),
+            requestType,
+            selectedTeeth: sortedTeethForSubmit,
+            shadeCode: shadeCode.trim(),
+            estimateSummary: estimateSummaryText,
+            estimateTotalDisplay:
+              includeEstimate && estimate.length > 0 ? formatMillimes(estimateTotal) : '',
+            attachmentNames: [...stlFiles, ...shadePhotos].map((f) => f.name),
+            deliveryStatus: deliveryOk ? 'envoye' : 'manuel',
+          },
+          slipSnapshot
+        ).catch(() => {
           // Order history save failure must not block email submission confirmation
         });
       }
@@ -681,13 +733,7 @@ export function ContactSection({
     }
   };
 
-  const requestTypeLabels: Record<RequestType, string> = {
-    decouverte: 'Offre de découverte (−50 % sur 1ère commande)',
-    devis: 'Demande de devis',
-    empreinte: 'Envoi / collecte d’empreinte',
-    reparation: 'Réparation / urgence',
-    renseignement: 'Renseignement technique',
-  };
+  const requestTypeLabels = REQUEST_TYPE_LABELS;
 
   const buildOrderSlipData = (): OrderSlipData => {
     const sortedTeeth = sortTeeth(selectedTeeth);

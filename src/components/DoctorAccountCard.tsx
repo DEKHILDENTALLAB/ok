@@ -1,16 +1,27 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Eye,
+  FileText,
   History,
   Loader2,
   LogOut,
   RefreshCw,
   UserCheck,
   UserPlus,
+  X,
 } from 'lucide-react';
-import { mapAuthErrorMessage, useAuth } from '../context/AuthContext';
+import { mapAuthErrorMessage, type SavedOrderSummary, useAuth } from '../context/AuthContext';
+import { OrderSlipCard } from './OrderSlipCard';
+import {
+  buildOrderSlipFromSavedOrder,
+  computeOrderPreviewPosition,
+  readCachedOrderSlip,
+  type PreviewPanelPosition,
+} from '../utils/orderSlip';
 
 type AuthMode = 'login' | 'register' | 'reset';
 
@@ -67,6 +78,68 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
   const [editPhone, setEditPhone] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
+
+  const [hoveredOrder, setHoveredOrder] = useState<SavedOrderSummary | null>(null);
+  const [previewPos, setPreviewPos] = useState<PreviewPanelPosition | null>(null);
+  const closePreviewTimerRef = useRef<number | null>(null);
+
+  const clearPreviewCloseTimer = useCallback(() => {
+    if (closePreviewTimerRef.current !== null) {
+      window.clearTimeout(closePreviewTimerRef.current);
+      closePreviewTimerRef.current = null;
+    }
+  }, []);
+
+  const closeOrderPreview = useCallback(() => {
+    clearPreviewCloseTimer();
+    setHoveredOrder(null);
+    setPreviewPos(null);
+  }, [clearPreviewCloseTimer]);
+
+  const scheduleClosePreview = useCallback(() => {
+    clearPreviewCloseTimer();
+    closePreviewTimerRef.current = window.setTimeout(() => {
+      setHoveredOrder(null);
+      setPreviewPos(null);
+      closePreviewTimerRef.current = null;
+    }, 150);
+  }, [clearPreviewCloseTimer]);
+
+  const openOrderPreview = useCallback(
+    (ord: SavedOrderSummary, el: HTMLElement) => {
+      clearPreviewCloseTimer();
+      const rect = el.getBoundingClientRect();
+      setPreviewPos(
+        computeOrderPreviewPosition(rect, window.innerWidth, window.innerHeight, 404, 620)
+      );
+      setHoveredOrder(ord);
+    },
+    [clearPreviewCloseTimer]
+  );
+
+  useEffect(() => {
+    if (!hoveredOrder) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeOrderPreview();
+    };
+    const handleViewportChange = () => closeOrderPreview();
+    window.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleViewportChange);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleViewportChange);
+    };
+  }, [hoveredOrder, closeOrderPreview]);
+
+  useEffect(() => {
+    return () => clearPreviewCloseTimer();
+  }, [clearPreviewCloseTimer]);
+
+  useEffect(() => {
+    if (!showHistory) {
+      closeOrderPreview();
+    }
+  }, [showHistory, closeOrderPreview]);
 
   useEffect(() => {
     if (profile) {
@@ -317,42 +390,148 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
                 Aucune commande enregistrée pour le moment. Vos prochains envois apparaîtront ici.
               </p>
             ) : (
-              <ul className="max-h-60 divide-y divide-[#ebf1f5] overflow-y-auto pr-1">
-                {orders.map((ord) => (
-                  <li key={ord.id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-[#082a4e]">
-                        {REQUEST_LABELS[ord.requestType] || ord.requestType}
-                        {ord.patientName ? ` · Patient : ${ord.patientName}` : ''}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[#66798c]">
-                        {new Date(ord.createdAtMs).toLocaleDateString('fr-FR', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                        {ord.selectedTeeth.length > 0
-                          ? ` · Dents : ${ord.selectedTeeth.join(', ')}`
-                          : ''}
-                        {ord.shadeCode ? ` · Teinte ${ord.shadeCode}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0 text-xs">
-                      {ord.estimateTotalDisplay && (
-                        <span className="font-mono font-semibold tabular-nums text-[#1f8286]">
-                          {ord.estimateTotalDisplay} DT
-                        </span>
-                      )}
-                      <span className="text-[#4a5d70]">
-                        {ord.deliveryStatus === 'envoye' ? 'Envoyé' : 'Brouillon'}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <p className="mb-2 text-[11px] text-[#66798c]">
+                  Survolez ou cliquez sur une commande pour afficher la fiche envoyée au laboratoire.
+                </p>
+                <ul className="max-h-60 divide-y divide-[#ebf1f5] overflow-y-auto pr-1">
+                  {orders.map((ord) => {
+                    const isPreviewOpen = hoveredOrder?.id === ord.id;
+                    return (
+                      <li
+                        key={ord.id}
+                        tabIndex={0}
+                        aria-label={`Aperçu de la fiche ${REQUEST_LABELS[ord.requestType] || ord.requestType}${ord.patientName ? ` pour ${ord.patientName}` : ''}`}
+                        onMouseEnter={(e) => openOrderPreview(ord, e.currentTarget)}
+                        onMouseLeave={scheduleClosePreview}
+                        onFocus={(e) => openOrderPreview(ord, e.currentTarget)}
+                        onBlur={scheduleClosePreview}
+                        onClick={(e) => {
+                          if (isPreviewOpen) {
+                            closeOrderPreview();
+                          } else {
+                            openOrderPreview(ord, e.currentTarget);
+                          }
+                        }}
+                        className={`group flex cursor-pointer flex-col gap-1 rounded-md px-2 py-3 transition-colors focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/40 sm:flex-row sm:items-center sm:justify-between ${
+                          isPreviewOpen ? 'bg-[#eaf7f7]' : 'hover:bg-[#f2fbfb]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-[#082a4e]">
+                            {REQUEST_LABELS[ord.requestType] || ord.requestType}
+                            {ord.patientName ? ` · Patient : ${ord.patientName}` : ''}
+                          </p>
+                          <p className="mt-0.5 text-xs text-[#66798c]">
+                            {new Date(ord.createdAtMs).toLocaleDateString('fr-FR', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                            {ord.selectedTeeth.length > 0
+                              ? ` · Dents : ${ord.selectedTeeth.join(', ')}`
+                              : ''}
+                            {ord.shadeCode ? ` · Teinte ${ord.shadeCode}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5 text-xs">
+                          {ord.estimateTotalDisplay && (
+                            <span className="font-mono font-semibold tabular-nums text-[#1f8286]">
+                              {ord.estimateTotalDisplay} DT
+                            </span>
+                          )}
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                              ord.deliveryStatus === 'envoye'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-[#f4f7f9] text-[#4a5d70]'
+                            }`}
+                          >
+                            {ord.deliveryStatus === 'envoye' ? 'Envoyé' : 'Brouillon'}
+                          </span>
+                          <Eye
+                            className={`h-3.5 w-3.5 transition-colors ${
+                              isPreviewOpen
+                                ? 'text-[#1f8286]'
+                                : 'text-[#8ea0b2] group-hover:text-[#1f8286]'
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </div>
         )}
+
+        {hoveredOrder &&
+          previewPos &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              role="dialog"
+              aria-label="Aperçu de la fiche envoyée au laboratoire"
+              data-testid="order-slip-hover-preview"
+              onMouseEnter={clearPreviewCloseTimer}
+              onMouseLeave={scheduleClosePreview}
+              style={{
+                position: 'fixed',
+                left: previewPos.left,
+                top: previewPos.top,
+                maxHeight: previewPos.maxHeight,
+                width: 'min(404px, calc(100vw - 24px))',
+              }}
+              className="z-[90] flex flex-col overflow-hidden rounded-xl border border-[#00a6c7]/45 bg-white shadow-[0_20px_50px_rgba(8,42,78,0.28)]"
+            >
+              <div className="flex items-center justify-between gap-2 bg-[#082a4e] px-3 py-2 text-white">
+                <div className="flex min-w-0 items-center gap-2">
+                  <FileText className="h-3.5 w-3.5 shrink-0 text-[#5cd0d5]" aria-hidden="true" />
+                  <span className="truncate text-xs font-semibold">
+                    Fiche envoyée au laboratoire
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      hoveredOrder.deliveryStatus === 'envoye'
+                        ? 'bg-emerald-500/20 text-emerald-200'
+                        : 'bg-white/15 text-white/85'
+                    }`}
+                  >
+                    {hoveredOrder.deliveryStatus === 'envoye' ? 'Envoyé' : 'Manuel'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={closeOrderPreview}
+                    aria-label="Fermer l’aperçu de la fiche"
+                    className="rounded p-0.5 text-white/75 hover:bg-white/15 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-y-auto bg-[#e8f1f6] p-2">
+                <OrderSlipCard
+                  data={
+                    readCachedOrderSlip(hoveredOrder.id) ??
+                    buildOrderSlipFromSavedOrder(hoveredOrder, {
+                      requestTypeLabel:
+                        REQUEST_LABELS[hoveredOrder.requestType] || hoveredOrder.requestType,
+                      phone: profile?.phone || undefined,
+                      email: user.email || undefined,
+                      fallbackDoctorName: profile?.fullName || user.displayName || undefined,
+                      fallbackClinicName: profile?.clinicName || undefined,
+                    })
+                  }
+                  className="max-w-none shadow-sm"
+                />
+              </div>
+            </div>,
+            document.body
+          )}
       </div>
     );
   }

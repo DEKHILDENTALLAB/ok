@@ -215,3 +215,85 @@ export function formatBridgeSpan(group: string[]): string {
   return group.join('–');
 }
 
+export interface BridgeCalloutGeometry {
+  tipX: number;
+  tipY: number;
+  startX: number;
+  startY: number;
+  pillX: number;
+  pillY: number;
+  pillWidth: number;
+  pillHeight: number;
+  textCenterX: number;
+  textCenterY: number;
+}
+
+/**
+ * Computes an inward-pointing SVG arrow and compact explanatory callout pill
+ * aimed at a bridge connector midpoint while keeping clear of the center arch labels.
+ */
+export function computeBridgeCalloutGeometry(
+  mx: number,
+  my: number,
+  cx = 280,
+  cy = 270
+): BridgeCalloutGeometry {
+  const pillWidth = 126;
+  const pillHeight = 34;
+  const hw = pillWidth / 2;
+  const hh = pillHeight / 2;
+
+  const isUpper = my <= cy;
+
+  // Position pill cleanly inside the interior white arch away from crowns & center labels
+  let pillCx = cx;
+  if (Math.abs(mx - cx) > 36) {
+    if (mx < cx) {
+      pillCx = Math.min(cx - 10, Math.max(mx + hw + 28, cx - 22));
+    } else {
+      pillCx = Math.max(cx + 10, Math.min(mx - hw - 28, cx + 22));
+    }
+  }
+
+  let pillCy: number;
+  if (isUpper) {
+    const preferred = my < 118 ? my + 60 : Math.min(192, Math.max(146, my + 12));
+    pillCy = Math.max(132, Math.min(192, preferred));
+  } else {
+    const preferred = my > 422 ? my - 60 : Math.max(348, Math.min(394, my - 12));
+    pillCy = Math.max(348, Math.min(408, preferred));
+  }
+
+  // Unit vector from pill center toward connector midpoint
+  const toMx = mx - pillCx;
+  const toMy = my - pillCy;
+  const toLen = Math.hypot(toMx, toMy) || 1;
+  const dirX = toMx / toLen;
+  const dirY = toMy / toLen;
+
+  // Arrow tip sits cleanly just outside the connector circle
+  const tipX = mx - dirX * 11;
+  const tipY = my - dirY * 11;
+
+  // Anchor arrow start to the edge of the pill facing the connector circle
+  const scaleX = dirX !== 0 ? hw / Math.abs(dirX) : Number.POSITIVE_INFINITY;
+  const scaleY = dirY !== 0 ? hh / Math.abs(dirY) : Number.POSITIVE_INFINITY;
+  const t = Math.min(scaleX, scaleY);
+  const startX = pillCx + dirX * t;
+  const startY = pillCy + dirY * t;
+
+  return {
+    tipX,
+    tipY,
+    startX,
+    startY,
+    pillX: pillCx - hw,
+    pillY: pillCy - hh,
+    pillWidth,
+    pillHeight,
+    textCenterX: pillCx,
+    textCenterY: pillCy,
+  };
+}
+
+

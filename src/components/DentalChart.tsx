@@ -7,6 +7,7 @@ import {
   Check,
   CircleDot,
   Component,
+  Copy,
   Crown,
   Disc,
   Gem,
@@ -31,6 +32,7 @@ import {
 } from '../data/catalog';
 import { PRECISION_EASE } from './MotionPrimitives';
 import {
+  computeBridgeCalloutGeometry,
   computeBridgeGroups,
   formatBridgeSpan,
   getAdjacentSelectedPairs,
@@ -836,6 +838,18 @@ export function DentalChart({
     ? getWorkById(restorations[activeTooth])
     : undefined;
 
+  const ctrlCopySourceItem = getWorkById(getSourceWorkIdForCopy());
+  const ctrlCopySourceTooth = useMemo(() => {
+    if (activeTooth && restorations[activeTooth] && getWorkById(restorations[activeTooth])) {
+      return activeTooth;
+    }
+    if (lastAssignedWorkId) {
+      const match = sortedSelection.find((num) => restorations[num] === lastAssignedWorkId);
+      if (match) return match;
+    }
+    return sortedSelection.find((num) => Boolean(getWorkById(restorations[num]))) ?? null;
+  }, [activeTooth, restorations, lastAssignedWorkId, sortedSelection, getWorkById]);
+
   const usedCategoryIds = useMemo(() => {
     const ids = new Set<CategoryId>();
     for (const num of sortedSelection) {
@@ -1008,21 +1022,57 @@ export function DentalChart({
             <span>Effacer</span>
           </button>
         )}
-        {ctrlPressed && (() => {
-          const copyItem = getWorkById(getSourceWorkIdForCopy());
-          if (!copyItem) return null;
-          return (
-            <span className="ml-auto rounded border border-[#1f8286]/40 bg-[#e6f6f7] px-2 py-0.5 text-[11px] font-medium text-[#082a4e]">
-              Copie Ctrl active : « {copyItem.name} »
-            </span>
-          );
-        })()}
       </div>
+      {ctrlCopySourceItem && (
+        <div
+          data-testid="ctrl-copy-hint"
+          role="note"
+          className={`mt-2.5 flex items-start gap-2 rounded-md border px-3 py-2 text-xs transition-colors ${
+            ctrlPressed
+              ? 'border-[#082a4e] bg-[#082a4e] text-white shadow-xs'
+              : 'border-[#1f8286]/45 bg-[#eaf7f7] text-[#082a4e]'
+          }`}
+        >
+          <Copy
+            className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+              ctrlPressed ? 'text-[#5cd0d5]' : 'text-[#1f8286]'
+            }`}
+            aria-hidden="true"
+          />
+          <p className="leading-snug">
+            {ctrlPressed ? (
+              <>
+                <span className="font-semibold">Mode copie actif</span>{' '}
+                <kbd className="mx-0.5 inline-flex items-center rounded border border-white/30 bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-white">
+                  Ctrl
+                </kbd>{' '}
+                : cliquez sur d’autres dents pour coller{' '}
+                <span className="font-semibold text-[#5cd0d5]">
+                  « {ctrlCopySourceItem.name} »
+                </span>
+                .
+              </>
+            ) : (
+              <>
+                <span className="font-semibold">Astuce :</span> laissez la touche{' '}
+                <kbd className="mx-0.5 inline-flex items-center rounded border border-[#1f8286]/50 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-[#082a4e] shadow-[0_1px_0_rgba(8,42,78,0.18)]">
+                  Ctrl
+                </kbd>{' '}
+                enfoncée et cliquez sur d’autres dents pour coller{' '}
+                <span className="font-semibold text-[#1f8286]">
+                  « {ctrlCopySourceItem.name} »
+                </span>
+                .
+              </>
+            )}
+          </p>
+        </div>
+      )}
       {ctrlCopyNotice && (
         <p
           role="status"
           aria-live="polite"
-          className="mt-2 rounded-md border border-[#1f8286]/30 bg-[#e6f6f7] px-2.5 py-1.5 text-xs font-medium text-[#082a4e]"
+          className="mt-2 rounded-md border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-900"
         >
           {ctrlCopyNotice}
         </p>
@@ -1036,6 +1086,30 @@ export function DentalChart({
           aria-label="Odontogramme interactif en arcade"
           className="mx-auto block h-auto w-full max-w-[460px]"
         >
+          <defs>
+            <marker
+              id="ddl-bridge-arrow-amber"
+              viewBox="0 0 10 10"
+              refX="8.5"
+              refY="5"
+              markerWidth="6.5"
+              markerHeight="6.5"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#d97706" />
+            </marker>
+            <marker
+              id="ddl-bridge-arrow-emerald"
+              viewBox="0 0 10 10"
+              refX="8.5"
+              refY="5"
+              markerWidth="6.5"
+              markerHeight="6.5"
+              orient="auto-start-reverse"
+            >
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#059669" />
+            </marker>
+          </defs>
           {/* Subtle horseshoe guide curves */}
           <path
             d={
@@ -1141,8 +1215,8 @@ export function DentalChart({
                 y="279"
                 textAnchor="middle"
                 dominantBaseline="central"
-                className="select-none text-[10.5px] font-medium"
-                fill="#1f8286"
+                className="select-none text-[10.5px] font-semibold"
+                fill={bridgeLinkSet.has(hoveredBridgePair.key) ? '#059669' : '#b45309'}
               >
                 {bridgeLinkSet.has(hoveredBridgePair.key)
                   ? 'Cliquer pour séparer (unitaire)'
@@ -1156,10 +1230,12 @@ export function DentalChart({
                 y="260"
                 textAnchor="middle"
                 dominantBaseline="central"
-                className="select-none font-mono text-[14px] font-bold tabular-nums"
+                className="select-none font-mono text-[13.5px] font-bold tabular-nums"
                 fill="#082a4e"
               >
-                Dent {hoveredTooth.number}
+                {ctrlPressed && ctrlCopySourceItem
+                  ? `Dent ${hoveredTooth.number} · Coller (Ctrl)`
+                  : `Dent ${hoveredTooth.number}`}
               </text>
               <text
                 x="280"
@@ -1167,9 +1243,11 @@ export function DentalChart({
                 textAnchor="middle"
                 dominantBaseline="central"
                 className="select-none text-[10.5px] font-medium"
-                fill="#1f8286"
+                fill={ctrlPressed && ctrlCopySourceItem ? '#0f766e' : '#1f8286'}
               >
-                {getWorkById(restorations[hoveredTooth.number])?.name ?? hoveredTooth.label}
+                {ctrlPressed && ctrlCopySourceItem
+                  ? `« ${ctrlCopySourceItem.name} »`
+                  : getWorkById(restorations[hoveredTooth.number])?.name ?? hoveredTooth.label}
               </text>
             </>
           ) : (
@@ -1202,9 +1280,9 @@ export function DentalChart({
                   y1={toothA.y}
                   x2={toothB.x}
                   y2={toothB.y}
-                  stroke="#082a4e"
-                  strokeOpacity="0.22"
-                  strokeWidth="12"
+                  stroke="#064e3b"
+                  strokeOpacity="0.28"
+                  strokeWidth="13.5"
                   strokeLinecap="round"
                 />
                 <line
@@ -1212,8 +1290,8 @@ export function DentalChart({
                   y1={toothA.y}
                   x2={toothB.x}
                   y2={toothB.y}
-                  stroke="#1f8286"
-                  strokeWidth="7.5"
+                  stroke="#059669"
+                  strokeWidth="9"
                   strokeLinecap="round"
                 />
               </g>
@@ -1269,37 +1347,35 @@ export function DentalChart({
                 className="cursor-pointer focus:outline-none"
               >
                 {/* Invisible comfortable hit area */}
-                <circle cx={mx} cy={my} r="10.5" fill="transparent" />
+                <circle cx={mx} cy={my} r="11.5" fill="transparent" />
 
-                {/* Subtle outer ring when hovered or connected */}
-                {isHovered && (
-                  <circle
-                    cx={mx}
-                    cy={my}
-                    r="9.2"
-                    fill="rgba(31, 130, 134, 0.16)"
-                    pointerEvents="none"
-                  />
-                )}
+                {/* High-contrast halo ring around connector circle */}
+                <circle
+                  cx={mx}
+                  cy={my}
+                  r={isHovered ? 11.2 : 9.6}
+                  fill={isConnected ? 'rgba(5, 150, 105, 0.22)' : 'rgba(245, 158, 11, 0.26)'}
+                  pointerEvents="none"
+                />
 
                 {isConnected ? (
                   <g pointerEvents="none">
                     <circle
                       cx={mx}
                       cy={my}
-                      r={isHovered ? 6.8 : 6}
-                      fill="#1f8286"
+                      r={isHovered ? 7.8 : 7}
+                      fill="#059669"
                       stroke="#ffffff"
-                      strokeWidth="1.6"
+                      strokeWidth="1.9"
                     />
                     <line
-                      x1={mx - 2.6}
+                      x1={mx - 3}
                       y1={my}
-                      x2={mx + 2.6}
+                      x2={mx + 3}
                       y2={my}
                       transform={`rotate(${angleDeg} ${mx} ${my})`}
                       stroke="#ffffff"
-                      strokeWidth="1.8"
+                      strokeWidth="2"
                       strokeLinecap="round"
                     />
                   </g>
@@ -1308,18 +1384,157 @@ export function DentalChart({
                     <circle
                       cx={mx}
                       cy={my}
-                      r={isHovered ? 6.4 : 5.4}
-                      fill={isHovered ? '#e6f6f7' : '#ffffff'}
-                      stroke="#1f8286"
-                      strokeWidth="1.5"
-                      strokeDasharray="2.2 1.6"
+                      r={isHovered ? 7.6 : 6.8}
+                      fill="#f59e0b"
+                      stroke="#ffffff"
+                      strokeWidth="1.9"
                     />
-                    <circle cx={mx} cy={my} r="1.4" fill="#1f8286" />
+                    <path
+                      d={`M ${mx - 2.8} ${my} H ${mx + 2.8} M ${mx} ${my - 2.8} V ${my + 2.8}`}
+                      stroke="#ffffff"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
                   </g>
                 )}
               </g>
             );
           })}
+
+          {/* Explanatory arrow callout pointing to the hovered or first adjacent connector */}
+          {(() => {
+            if (adjacentPairs.length === 0) return null;
+            const calloutPair =
+              hoveredBridgePair ??
+              adjacentPairs.find((p) => !bridgeLinkSet.has(p.key)) ??
+              adjacentPairs[0];
+            const toothA = TOOTH_BY_NUMBER.get(calloutPair.a);
+            const toothB = TOOTH_BY_NUMBER.get(calloutPair.b);
+            if (!toothA || !toothB) return null;
+            const mx = (toothA.x + toothB.x) / 2;
+            const my = (toothA.y + toothB.y) / 2;
+            const isConnected = bridgeLinkSet.has(calloutPair.key);
+            const g = computeBridgeCalloutGeometry(mx, my, CX, CY);
+            const strokeColor = isConnected ? '#059669' : '#d97706';
+            const fillColor = isConnected ? '#ecfdf5' : '#fffbeb';
+            const borderColor = isConnected ? '#10b981' : '#f59e0b';
+            const titleColor = isConnected ? '#065f46' : '#92400e';
+            const subColor = isConnected ? '#047857' : '#b45309';
+
+            return (
+              <g pointerEvents="none" aria-hidden="true" data-testid="bridge-callout-arrow">
+                <line
+                  x1={g.startX}
+                  y1={g.startY}
+                  x2={g.tipX}
+                  y2={g.tipY}
+                  stroke={strokeColor}
+                  strokeWidth="2.1"
+                  strokeLinecap="round"
+                  markerEnd={`url(#${isConnected ? 'ddl-bridge-arrow-emerald' : 'ddl-bridge-arrow-amber'})`}
+                />
+                <rect
+                  x={g.pillX}
+                  y={g.pillY}
+                  width={g.pillWidth}
+                  height={g.pillHeight}
+                  rx="7"
+                  fill={fillColor}
+                  stroke={borderColor}
+                  strokeWidth="1.4"
+                />
+                <text
+                  x={g.textCenterX}
+                  y={g.textCenterY - 5.2}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="select-none text-[9.5px] font-bold"
+                  fill={titleColor}
+                >
+                  {isConnected ? 'Bridge actif' : 'Cliquez sur ce cercle'}
+                </text>
+                <text
+                  x={g.textCenterX}
+                  y={g.textCenterY + 6.2}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="select-none text-[8.5px] font-medium"
+                  fill={subColor}
+                >
+                  {isConnected ? 'pour passer en unitaire' : 'pour créer un bridge'}
+                </text>
+              </g>
+            );
+          })()}
+
+          {/* Compact interior Ctrl-copy hint right after assigning a designation when no bridge callout is shown */}
+          {ctrlCopySourceItem && adjacentPairs.length === 0 && (() => {
+            const sourceToothObj = ctrlCopySourceTooth
+              ? TOOTH_BY_NUMBER.get(ctrlCopySourceTooth)
+              : undefined;
+            const isUpperSource = sourceToothObj ? sourceToothObj.y <= CY : true;
+            const boxY = isUpperSource ? 148 : 352;
+            const fill = ctrlPressed ? '#082a4e' : '#eaf7f7';
+            const stroke = ctrlPressed ? '#082a4e' : '#1f8286';
+            const primaryText = ctrlPressed ? '#ffffff' : '#082a4e';
+            const secondaryText = ctrlPressed ? '#5cd0d5' : '#0f766e';
+            const keyFill = ctrlPressed ? 'rgba(255,255,255,0.18)' : '#ffffff';
+            const keyStroke = ctrlPressed ? 'rgba(255,255,255,0.45)' : '#1f8286';
+            return (
+              <g pointerEvents="none" aria-hidden="true" data-testid="ctrl-copy-svg-hint">
+                <rect
+                  x="198"
+                  y={boxY}
+                  width="164"
+                  height="38"
+                  rx="8"
+                  fill={fill}
+                  stroke={stroke}
+                  strokeWidth="1.35"
+                />
+                <rect
+                  x="208"
+                  y={boxY + 10}
+                  width="32"
+                  height="18"
+                  rx="4"
+                  fill={keyFill}
+                  stroke={keyStroke}
+                  strokeWidth="1.1"
+                />
+                <text
+                  x="224"
+                  y={boxY + 19}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="select-none font-mono text-[9.5px] font-bold"
+                  fill={primaryText}
+                >
+                  Ctrl
+                </text>
+                <text
+                  x="299"
+                  y={boxY + 13.5}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="select-none text-[9.5px] font-bold"
+                  fill={primaryText}
+                >
+                  {ctrlPressed ? 'Mode copie actif' : 'Maintenez + cliquez'}
+                </text>
+                <text
+                  x="299"
+                  y={boxY + 25.5}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="select-none text-[8.5px] font-medium"
+                  fill={secondaryText}
+                >
+                  {ctrlPressed ? 'sur d’autres dents' : 'pour coller la désignation'}
+                </text>
+              </g>
+            );
+          })()}
         </svg>
 
         {/* Quiet dynamic legend */}
@@ -1336,14 +1551,14 @@ export function DentalChart({
             <>
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-[#1f8286] bg-white"
+                  className="inline-block h-3 w-3 rounded-full border border-white bg-[#f59e0b] ring-1 ring-[#f59e0b]/50"
                   aria-hidden="true"
                 />
-                Unitaire
+                Unitaire (cliquer)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className="inline-block h-2.5 w-2.5 rounded-full border border-white bg-[#1f8286] ring-1 ring-[#1f8286]/40"
+                  className="inline-block h-3 w-3 rounded-full border border-white bg-[#059669] ring-1 ring-[#059669]/50"
                   aria-hidden="true"
                 />
                 Bridge
@@ -1365,11 +1580,10 @@ export function DentalChart({
               </span>
             );
           })}
-          <span className="text-[#8ea0b2]" aria-hidden="true">
-            ·
-          </span>
-          <span>D = Droite / G = Gauche</span>
         </div>
+        <p className="mt-1 text-center text-[10.5px] text-[#8ea0b2]">
+          D = Droite / G = Gauche
+        </p>
       </div>
 
       {/* Color-coded Category & Sub-category Icon Picker Panel */}
@@ -1605,9 +1819,43 @@ export function DentalChart({
                 </AnimatePresence>
               </div>
 
+              {/* Ctrl-copy guidance immediately shown once a designation is assigned */}
+              {activeRestorationItem && (
+                <div
+                  data-testid="ctrl-copy-editor-hint"
+                  className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-[11px] transition-colors ${
+                    ctrlPressed
+                      ? 'border-[#082a4e] bg-[#082a4e] text-white'
+                      : 'border-[#1f8286]/35 bg-[#f2fbfb] text-[#082a4e]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5 leading-snug">
+                    <Copy
+                      className={`h-3.5 w-3.5 shrink-0 ${
+                        ctrlPressed ? 'text-[#5cd0d5]' : 'text-[#1f8286]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Maintenez{' '}
+                      <kbd
+                        className={`mx-0.5 inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none ${
+                          ctrlPressed
+                            ? 'border-white/35 bg-white/15 text-white'
+                            : 'border-[#1f8286]/50 bg-white text-[#082a4e] shadow-[0_1px_0_rgba(8,42,78,0.18)]'
+                        }`}
+                      >
+                        Ctrl
+                      </kbd>{' '}
+                      enfoncée et cliquez sur d’autres dents pour coller « {activeRestorationItem.name} ».
+                    </span>
+                  </span>
+                </div>
+              )}
+
               {/* Apply-to-all action when multiple teeth are selected */}
               {activeRestorationItem && sortedSelection.length > 1 && (
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#ebf1f5] pt-2.5">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#ebf1f5] pt-2.5">
                   <button
                     type="button"
                     onClick={applyActiveRestorationToAll}
@@ -1649,7 +1897,7 @@ export function DentalChart({
                 <span className="font-medium text-[#082a4e]">
                   Bridge{bridgeGroups.length > 1 ? 's' : ''} :{' '}
                 </span>
-                <span className="font-mono font-semibold tabular-nums text-[#1f8286]">
+                <span className="font-mono font-semibold tabular-nums text-[#059669]">
                   {bridgeGroups
                     .map((g) => `${formatBridgeSpan(g)} (${g.length} éléments)`)
                     .join(' · ')}
@@ -1727,11 +1975,11 @@ export function DentalChart({
                         )}
                       </span>
                       {bridgeSpanByTooth.has(toothNum) ? (
-                        <span className="shrink-0 font-mono text-[10px] font-semibold text-[#1f8286]">
+                        <span className="shrink-0 font-mono text-[10px] font-semibold text-[#059669]">
                           Bridge {formatBridgeSpan(bridgeSpanByTooth.get(toothNum)!)}
                         </span>
                       ) : teethWithAdjacentSet.has(toothNum) ? (
-                        <span className="shrink-0 text-[10px] font-medium text-[#66798c]">
+                        <span className="shrink-0 text-[10px] font-semibold text-[#b45309]">
                           Unitaire
                         </span>
                       ) : null}

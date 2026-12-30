@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildOrderSlipEmailHtml,
+  buildOrderSlipFromSavedOrder,
   buildOrderSlipWorkLines,
+  computeOrderPreviewPosition,
   formatFrenchDate,
   formatIsoDate,
   formatIsoDateToFrench,
@@ -145,4 +147,78 @@ test('buildOrderSlipWorkLines and email HTML include bridge spans when bridgeLin
   const html = buildOrderSlipEmailHtml(data);
   assert.match(html, /Bridge : 16–15–14/);
 });
+
+test('buildOrderSlipFromSavedOrder maps Firestore summary fields into OrderSlipData', () => {
+  const slip = buildOrderSlipFromSavedOrder(
+    {
+      id: 'ord_123456_ab12',
+      doctorName: 'Dr. Amine',
+      clinicName: 'Cabinet Sousse',
+      patientName: 'Ines K.',
+      requestType: 'devis',
+      selectedTeeth: ['16', '15'],
+      shadeCode: 'A2',
+      estimateSummary: '2x Couronne full zircone',
+      estimateTotalDisplay: '240,000',
+      attachmentNames: ['scan_sup.stl', 'teinte.jpg'],
+      deliveryStatus: 'envoye',
+      createdAtMs: new Date(2026, 11, 30, 10, 0, 0).getTime(),
+    },
+    {
+      requestTypeLabel: 'Demande de devis',
+      phone: '22 111 333',
+      email: 'dr@cabinet.tn',
+    }
+  );
+
+  assert.equal(slip.orderDate, '30/12/2026');
+  assert.equal(slip.doctorName, 'Dr. Amine');
+  assert.equal(slip.clinicName, 'Cabinet Sousse');
+  assert.equal(slip.patientName, 'Ines K.');
+  assert.equal(slip.shadeCode, 'A2');
+  assert.equal(slip.phone, '22 111 333');
+  assert.equal(slip.email, 'dr@cabinet.tn');
+  assert.deepEqual(slip.selectedTeeth, ['16', '15']);
+  assert.equal(slip.attachments?.length, 2);
+  assert.equal(slip.attachments?.[0].kind, 'stl');
+  assert.equal(slip.attachments?.[1].kind, 'photo');
+  assert.match(slip.notes || '', /2x Couronne full zircone/);
+  assert.match(slip.notes || '', /240,000 DT/);
+});
+
+test('computeOrderPreviewPosition keeps popover inside viewport on wide and narrow screens', () => {
+  // Desktop row on the right -> opens cleanly to its left
+  const leftPos = computeOrderPreviewPosition(
+    { top: 300, bottom: 360, left: 720, right: 1260 },
+    1440,
+    900,
+    400,
+    580
+  );
+  assert.equal(leftPos.left, 720 - 12 - 400);
+  assert.ok(leftPos.top >= 12 && leftPos.top + 580 <= 900 - 12);
+
+  // Row near left edge with room on right -> opens cleanly to its right
+  const rightPos = computeOrderPreviewPosition(
+    { top: 100, bottom: 160, left: 40, right: 420 },
+    1440,
+    900,
+    400,
+    580
+  );
+  assert.equal(rightPos.left, 420 + 12);
+
+  // Narrow viewport -> centered horizontally and clamped vertically
+  const mobilePos = computeOrderPreviewPosition(
+    { top: 700, bottom: 760, left: 16, right: 374 },
+    390,
+    844,
+    400,
+    580
+  );
+  assert.equal(mobilePos.left, 12);
+  assert.ok(mobilePos.top >= 12);
+  assert.ok(mobilePos.maxHeight <= 820);
+});
+
 
