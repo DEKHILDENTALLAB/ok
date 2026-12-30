@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { AdminOrdersPanel } from './components/AdminOrdersPanel';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { AuthModal } from './components/AuthModal';
 import { CollaborationSection } from './components/CollaborationSection';
 import { ContactSection } from './components/ContactSection';
 import { Footer } from './components/Footer';
 import { Hero } from './components/Hero';
 import { Navbar } from './components/Navbar';
+import { PartnersMarquee } from './components/PartnersMarquee';
 import { PriceCatalog } from './components/PriceCatalog';
 import { ServicesBento } from './components/ServicesBento';
 import { WorkflowSection } from './components/WorkflowSection';
@@ -165,7 +167,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <AuthProvider>
-        <div className="min-h-screen bg-white text-[#152536]">
+        <div className="relative min-h-screen overflow-x-clip bg-transparent text-[#152536]">
+        <AmbientBackdrop />
+        <div className="relative z-10">
         <Navbar
           onOpenQuote={handleOpenQuote}
           onOpenLogin={handleOpenLogin}
@@ -175,6 +179,7 @@ export default function App() {
         <main>
           <Hero onRequestDiscoveryOffer={handleRequestDiscoveryOffer} />
           <ServicesBento onSelectCategory={handleSelectCategoryFromBento} />
+          <PartnersMarquee />
           <CollaborationSection onRequestDiscoveryOffer={handleRequestDiscoveryOffer} />
           <PriceCatalog
             selectedCategory={selectedCategory}
@@ -194,6 +199,7 @@ export default function App() {
           />
         </main>
         <Footer onOpenAdmin={handleOpenAdmin} />
+        </div>
         <AuthModal isOpen={authModalOpen} onClose={handleCloseAuthModal} />
         </div>
       </AuthProvider>

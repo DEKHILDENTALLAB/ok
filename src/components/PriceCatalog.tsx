@@ -22,6 +22,7 @@ import {
   normalizeText,
 } from '../data/catalog';
 import { PRECISION_EASE, Reveal } from './MotionPrimitives';
+import { SectionBackdrop } from './SectionBackdrop';
 
 interface LightboxPreviewItem {
   id: string;
@@ -129,8 +130,9 @@ export function PriceCatalog({
   const matchingTotal = filteredGroups.reduce((acc, g) => acc + g.items.length, 0);
 
   return (
-    <section id="tarifs" className="border-b border-[#DCE5EC] bg-white py-20 lg:py-24">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <section id="tarifs" className="relative border-b border-[#082A4E]/[0.08] bg-transparent py-20 lg:py-24">
+      <SectionBackdrop variant="tarifs" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Section header */}
         <Reveal className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
@@ -149,7 +151,7 @@ export function PriceCatalog({
         </Reveal>
 
         {/* Search + category filter controls */}
-        <div className="no-print mt-10 flex flex-col gap-4 rounded-xl border border-[#dce5ec] bg-white p-4 sm:p-5">
+        <div className="no-print mt-10 flex flex-col gap-4 rounded-2xl border border-[#dce5ec] bg-white/95 p-4 backdrop-blur-sm ddl-shadow-studio sm:p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 max-w-md">
               <Search
@@ -278,13 +280,13 @@ export function PriceCatalog({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ duration: 0.28, ease: PRECISION_EASE }}
-                  className="overflow-hidden rounded-xl border border-[#dce5ec] bg-white shadow-xs"
+                  className="overflow-hidden rounded-2xl border border-[#dce5ec] bg-white shadow-[0_10px_28px_-18px_rgba(8,42,78,0.2)] transition-shadow hover:shadow-[0_16px_38px_-18px_rgba(8,42,78,0.26)]"
                 >
-                  <div className="flex items-center justify-between gap-4 bg-[#082a4e] px-5 py-3.5 text-white">
-                    <h3 className="text-sm font-semibold tracking-wide sm:text-[15px]">
+                  <div className="flex items-center justify-between gap-4 border-b border-[#3BB0B5]/35 bg-gradient-to-r from-[#082A4E] via-[#0B335C] to-[#0E3E6F] px-5 py-4 text-white">
+                    <h3 className="font-display text-sm font-bold tracking-wide sm:text-[15px]">
                       {category.title}
                     </h3>
-                    <span className="font-mono text-xs text-white/75 tabular-nums whitespace-nowrap shrink-0">
+                    <span className="font-mono text-xs text-[#9EE6E9] tabular-nums whitespace-nowrap shrink-0">
                       {items.length} {items.length > 1 ? 'lignes' : 'ligne'}
                     </span>
                   </div>
@@ -306,7 +308,7 @@ export function PriceCatalog({
                                 type="button"
                                 onClick={() => openPriceItemPreview(item)}
                                 aria-label={`Agrandir la photo de ${item.name}`}
-                                className="group relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 overflow-hidden rounded-lg border border-[#dce5ec] bg-[#f4f7f9] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3bb0b5]"
+                                className="group relative h-12 w-12 sm:h-14 sm:w-14 shrink-0 overflow-hidden rounded-xl border border-[#dce5ec] bg-[#f4f7f9] shadow-[0_2px_8px_-4px_rgba(8,42,78,0.18)] transition-all duration-200 hover:border-[#3bb0b5] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3bb0b5]"
                               >
                                 <img
                                   src={item.imageUrl}
@@ -393,10 +395,14 @@ export function PriceCatalog({
 
           {/* Sticky Estimator Panel */}
           <aside className="lg:sticky lg:top-24 lg:col-span-4">
-            <div className="rounded-xl border border-[#dce5ec] bg-white p-5 sm:p-6">
-              <div className="flex items-start justify-between gap-3 border-b border-[#ebf1f5] pb-4">
+            <div className="relative overflow-hidden rounded-2xl border border-[#dce5ec] bg-white p-5 ddl-shadow-studio sm:p-6">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#082A4E] via-[#3BB0B5] to-[#E5C17B]"
+              />
+              <div className="flex items-start justify-between gap-3 border-b border-[#ebf1f5] pb-4 pt-1">
                 <div>
-                  <h3 className="text-base font-bold text-[#082a4e]">Estimation de devis</h3>
+                  <h3 className="font-display text-base font-bold text-[#082a4e]">Estimation de devis</h3>
                   <p className="mt-0.5 text-xs text-[#66798c] tabular-nums">
                     {totalCount === 0
                       ? 'Sélectionnez des prestations dans la liste'

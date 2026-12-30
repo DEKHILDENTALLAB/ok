@@ -6,6 +6,7 @@ import {
   PRECISION_EASE,
   Reveal,
 } from './MotionPrimitives';
+import { SectionBackdrop } from './SectionBackdrop';
 
 export function WorkflowSection() {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -14,12 +15,13 @@ export function WorkflowSection() {
   const activeStep = WORKFLOW_STEPS[activeIndex] ?? WORKFLOW_STEPS[0];
 
   return (
-    <section id="engagement" className="border-b border-[#DCE5EC] bg-[#F4F7F9] py-20 lg:py-24">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <section id="engagement" className="relative overflow-hidden border-b border-[#082A4E]/[0.08] bg-transparent py-20 lg:py-24">
+      <SectionBackdrop variant="engagement" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-stretch gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left: Branded Dekhil Dental Lab CAD/CAM image with active step bar below */}
           <Reveal x={-18} y={10} className="lg:col-span-6">
-            <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#DCE5EC] bg-white shadow-[0_18px_42px_-20px_rgba(8,42,78,0.22)]">
+            <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#DCE5EC] bg-white ddl-shadow-studio">
               <div className="relative aspect-square w-full overflow-hidden bg-white">
                 {!studioImgError ? (
                   <img
@@ -74,7 +76,7 @@ export function WorkflowSection() {
               sécuriser l’adaptation clinique et fluidifier nos échanges.
             </p>
 
-            <div className="mt-8 divide-y divide-[#DCE5EC] border-y border-[#DCE5EC]">
+            <div className="mt-8 space-y-2.5">
               {WORKFLOW_STEPS.map((step, idx) => {
                 const isActive = idx === activeIndex;
                 return (
@@ -83,8 +85,10 @@ export function WorkflowSection() {
                     type="button"
                     onClick={() => setActiveIndex(idx)}
                     onMouseEnter={() => setActiveIndex(idx)}
-                    className={`group flex w-full items-start gap-4 px-3 py-4 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3BB0B5] ${
-                      isActive ? 'bg-white' : 'hover:bg-white/60'
+                    className={`group flex w-full items-start gap-4 rounded-xl border px-4 py-4 text-left transition-all duration-250 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#3BB0B5] ${
+                      isActive
+                        ? 'border-[#3BB0B5]/50 bg-white shadow-[0_12px_28px_-16px_rgba(8,42,78,0.24)]'
+                        : 'border-transparent bg-white/45 hover:border-[#DCE5EC] hover:bg-white/85'
                     }`}
                   >
                     <span
@@ -116,8 +120,20 @@ export function WorkflowSection() {
         {/* Focused dark navy editorial callout */}
         <Reveal
           delay={0.1}
-          className="relative mt-16 overflow-hidden rounded-2xl bg-[#051B31] p-8 text-white shadow-[0_18px_42px_-20px_rgba(4,20,38,0.45)] sm:p-10 lg:p-12"
+          className="relative mt-16 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#072342] via-[#051B31] to-[#031222] p-8 text-white ddl-shadow-dark sm:p-10 lg:p-12"
         >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 ddl-grid-dark opacity-45 [mask-image:radial-gradient(ellipse_70%_90%_at_80%_40%,black,transparent_75%)]"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#E5C17B]/50 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#3BB0B5]/20 blur-[90px]"
+          />
           <motion.div
             animate={{ x: ['-30%', '130%'] }}
             transition={{ duration: 8, repeat: Infinity, repeatDelay: 6, ease: 'easeInOut' }}

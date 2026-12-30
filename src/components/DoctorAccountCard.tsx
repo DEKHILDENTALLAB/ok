@@ -1,21 +1,30 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertCircle,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Eye,
+  EyeOff,
   FileText,
   History,
+  KeyRound,
   Loader2,
+  Lock,
   LogOut,
+  Mail,
+  Phone,
   RefreshCw,
   ShieldCheck,
+  User,
   UserCheck,
   UserPlus,
   X,
 } from 'lucide-react';
 import { mapAuthErrorMessage, type SavedOrderSummary, useAuth } from '../context/AuthContext';
+import { PRECISION_EASE } from './MotionPrimitives';
 import { OrderSlipCard } from './OrderSlipCard';
 import {
   buildOrderSlipFromSavedOrder,
@@ -34,6 +43,29 @@ const REQUEST_LABELS: Record<string, string> = {
   renseignement: 'Renseignement',
 };
 
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.53 5.53 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.9l-3.88-3c-1.07.72-2.45 1.15-4.05 1.15-3.12 0-5.76-2.1-6.7-4.93H1.29v3.1A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.3 14.32a7.21 7.21 0 0 1 0-4.64v-3.1H1.29a12 12 0 0 0 0 10.84l4.01-3.1Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.29 6.58l4.01 3.1C6.24 6.85 8.88 4.75 12 4.75Z"
+      />
+    </svg>
+  );
+}
+
 interface DoctorAccountCardProps {
   embedded?: boolean;
 }
@@ -43,7 +75,8 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
   const anchorId = embedded ? undefined : 'espace-praticien';
   const cardClass = embedded
     ? 'bg-white'
-    : 'scroll-mt-24 mb-6 rounded-xl border border-[#dce5ec] bg-white';
+    : 'relative scroll-mt-24 mb-6 overflow-hidden rounded-2xl border border-[#DCE5EC] bg-white ddl-shadow-studio';
+
   const {
     authReady,
     user,
@@ -66,6 +99,7 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
 
@@ -151,19 +185,31 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
     }
   }, [profile]);
 
+  const inputBaseClass =
+    'h-11 w-full rounded-xl border border-[#DCE5EC] bg-[#F7FAFC] pl-10 pr-3.5 text-sm text-[#152536] placeholder:text-[#8EA0B2] transition-all duration-200 hover:border-[#B9CBD8] focus:border-[#1F8286] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3BB0B5]/15';
+
   if (!authReady) {
     return (
       <div
         id={anchorId}
-        className={`${cardClass} ${embedded ? 'p-1' : 'p-5'} text-sm text-[#66798c]`}
+        className={`${cardClass} ${embedded ? 'p-2' : 'p-6'} flex items-center gap-3 text-sm text-[#66798c]`}
       >
-        Chargement de l’espace praticien…
+        <Loader2 className="h-4 w-4 animate-spin text-[#1F8286]" aria-hidden="true" />
+        <span>Chargement de l’espace praticien…</span>
       </div>
     );
   }
 
-  // Signed-in doctor dashboard box (immediately accessible even if Firebase verification email is delayed/filtered)
+  // Signed-in doctor dashboard card
   if (user) {
+    const displayName = profile?.fullName || user.displayName || 'Praticien connecté';
+    const initials = displayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('');
+
     const handleSaveProfile = async (e: FormEvent) => {
       e.preventDefault();
       setSavingProfile(true);
@@ -187,13 +233,22 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
     };
 
     return (
-      <div id={anchorId} className={`${cardClass} overflow-hidden`}>
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-[#f4f7f9] px-5 py-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <UserCheck className="h-5 w-5 shrink-0 text-[#1f8286]" aria-hidden="true" />
+      <div id={anchorId} className={cardClass}>
+        {!embedded && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#082A4E] via-[#3BB0B5] to-[#E5C17B]"
+          />
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-[#F4F8FB] to-white px-5 py-4.5 sm:px-6">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#082A4E] to-[#1F8286] text-xs font-extrabold tracking-wide text-white shadow-[0_8px_20px_-8px_rgba(8,42,78,0.45)]">
+              {initials || <UserCheck className="h-5 w-5" aria-hidden="true" />}
+            </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-[#082a4e]">
-                {profile?.fullName || user.displayName || 'Praticien connecté'}
+              <p className="truncate font-display text-sm font-bold text-[#082a4e]">
+                {displayName}
               </p>
               <p className="truncate text-xs text-[#66798c]">{user.email}</p>
             </div>
@@ -206,7 +261,11 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
                 setShowProfileForm((v) => !v);
                 setShowHistory(false);
               }}
-              className="inline-flex items-center gap-1 rounded-md border border-[#dce5ec] bg-white px-2.5 py-1.5 text-xs font-medium text-[#082a4e] hover:bg-[#ebf1f5] transition-colors cursor-pointer whitespace-nowrap"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap ${
+                showProfileForm
+                  ? 'border-[#082A4E] bg-[#082A4E] text-white shadow-sm'
+                  : 'border-[#dce5ec] bg-white text-[#082a4e] hover:border-[#3bb0b5]/60 hover:bg-[#f4f7f9]'
+              }`}
             >
               <span>Mon profil</span>
               {showProfileForm ? (
@@ -222,16 +281,23 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
                 setShowHistory((v) => !v);
                 setShowProfileForm(false);
               }}
-              className="inline-flex items-center gap-1 rounded-md border border-[#dce5ec] bg-white px-2.5 py-1.5 text-xs font-medium text-[#082a4e] hover:bg-[#ebf1f5] transition-colors cursor-pointer whitespace-nowrap"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-all duration-200 cursor-pointer whitespace-nowrap ${
+                showHistory
+                  ? 'border-[#082A4E] bg-[#082A4E] text-white shadow-sm'
+                  : 'border-[#dce5ec] bg-white text-[#082a4e] hover:border-[#3bb0b5]/60 hover:bg-[#f4f7f9]'
+              }`}
             >
-              <History className="h-3.5 w-3.5 text-[#1f8286]" aria-hidden="true" />
+              <History
+                className={`h-3.5 w-3.5 ${showHistory ? 'text-[#5cd0d5]' : 'text-[#1f8286]'}`}
+                aria-hidden="true"
+              />
               <span>Mes commandes ({orders.length})</span>
             </button>
 
             {isAdmin && (
               <a
                 href="#admin"
-                className="inline-flex items-center gap-1 rounded-md border border-[#1f8286]/40 bg-[#1f8286]/10 px-2.5 py-1.5 text-xs font-semibold text-[#082a4e] hover:bg-[#1f8286]/20 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1f8286]/35 bg-[#1f8286]/[0.08] px-3 py-2 text-xs font-semibold text-[#082a4e] hover:bg-[#1f8286]/15 transition-colors whitespace-nowrap"
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-[#1f8286]" aria-hidden="true" />
                 <span>Espace Admin</span>
@@ -241,7 +307,7 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
             <button
               type="button"
               onClick={() => void logout()}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-[#66798c] hover:text-red-700 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-medium text-[#66798c] hover:bg-red-50 hover:text-red-700 transition-colors cursor-pointer whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Quitter</span>
@@ -250,8 +316,8 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
         </div>
 
         {!user.emailVerified && (
-          <div className="border-t border-[#dce5ec] bg-[#3bb0b5]/[0.06] px-5 py-3 text-xs text-[#4a5d70]">
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="border-t border-[#dce5ec]/80 bg-[#3bb0b5]/[0.06] px-5 py-3.5 text-xs text-[#4a5d70] sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="leading-relaxed">
                 Votre espace praticien est <strong className="text-[#082a4e]">actif</strong> sans
                 attente.{' '}
@@ -280,7 +346,7 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
                       setBusy(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded border border-[#dce5ec] bg-white px-2.5 py-1 text-[11px] font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#dce5ec] bg-white px-3 py-1.5 text-[11px] font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer disabled:opacity-60"
                 >
                   {verificationSendState === 'sending' ? 'Envoi…' : 'Renvoyer le lien'}
                 </button>
@@ -303,7 +369,7 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
                       setBusy(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded border border-[#dce5ec] bg-white px-2.5 py-1 text-[11px] font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#dce5ec] bg-white px-3 py-1.5 text-[11px] font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <RefreshCw className="h-3 w-3" aria-hidden="true" />
                   <span>Actualiser</span>
@@ -324,160 +390,204 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
                       setBusy(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded bg-[#082a4e] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0f3b69] transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#082a4e] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0f3b69] transition-colors cursor-pointer disabled:opacity-60"
                 >
+                  <GoogleMark />
                   <span>Continuer avec Google</span>
                 </button>
               </div>
             </div>
-            {infoMsg && <p className="mt-1.5 text-[11px] font-medium text-[#1f8286]">{infoMsg}</p>}
+            {infoMsg && <p className="mt-2 text-[11px] font-medium text-[#1f8286]">{infoMsg}</p>}
             {errorMsg && !showProfileForm && (
-              <p className="mt-1.5 text-[11px] font-medium text-red-700">{errorMsg}</p>
+              <p className="mt-2 text-[11px] font-medium text-red-700">{errorMsg}</p>
             )}
           </div>
         )}
 
-        {showProfileForm && (
-          <form onSubmit={handleSaveProfile} className="border-t border-[#dce5ec] p-5 space-y-4">
-            <p className="text-xs text-[#66798c]">
-              Ces coordonnées pré-remplissent automatiquement vos prochaines commandes.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="block text-xs font-medium text-[#4a5d70]">Nom du praticien</label>
-                <input
-                  type="text"
-                  required
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-md border border-[#dce5ec] bg-white px-2.5 text-sm text-[#152536] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#4a5d70]">Cabinet</label>
-                <input
-                  type="text"
-                  value={editClinic}
-                  onChange={(e) => setEditClinic(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-md border border-[#dce5ec] bg-white px-2.5 text-sm text-[#152536] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[#4a5d70]">Téléphone</label>
-                <input
-                  type="tel"
-                  value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  className="mt-1 h-9 w-full rounded-md border border-[#dce5ec] bg-white px-2.5 text-sm text-[#152536] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
-                />
-              </div>
-            </div>
-
-            {errorMsg && <p className="text-xs font-medium text-red-700">{errorMsg}</p>}
-            {profileSaved && (
-              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1f8286]">
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Profil enregistré.
-              </p>
-            )}
-
-            <div>
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="inline-flex items-center gap-2 rounded-md bg-[#082a4e] px-4 py-2 text-xs font-medium text-white hover:bg-[#0f3b69] transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {savingProfile ? 'Enregistrement…' : 'Enregistrer'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {showHistory && (
-          <div className="border-t border-[#dce5ec] p-5">
-            {loadingOrders ? (
-              <p className="text-xs text-[#66798c]">Chargement de l’historique…</p>
-            ) : orders.length === 0 ? (
-              <p className="text-sm text-[#66798c]">
-                Aucune commande enregistrée pour le moment. Vos prochains envois apparaîtront ici.
-              </p>
-            ) : (
-              <>
-                <p className="mb-2 text-[11px] text-[#66798c]">
-                  Survolez ou cliquez sur une commande pour afficher la fiche envoyée au laboratoire.
+        <AnimatePresence initial={false}>
+          {showProfileForm && (
+            <motion.form
+              key="profile-drawer"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.28, ease: PRECISION_EASE }}
+              onSubmit={handleSaveProfile}
+              className="overflow-hidden border-t border-[#dce5ec]"
+            >
+              <div className="space-y-4 p-5 sm:p-6">
+                <p className="text-xs text-[#66798c]">
+                  Ces coordonnées pré-remplissent automatiquement vos prochaines commandes.
                 </p>
-                <ul className="max-h-60 divide-y divide-[#ebf1f5] overflow-y-auto pr-1">
-                  {orders.map((ord) => {
-                    const isPreviewOpen = hoveredOrder?.id === ord.id;
-                    return (
-                      <li
-                        key={ord.id}
-                        tabIndex={0}
-                        aria-label={`Aperçu de la fiche ${REQUEST_LABELS[ord.requestType] || ord.requestType}${ord.patientName ? ` pour ${ord.patientName}` : ''}`}
-                        onMouseEnter={(e) => openOrderPreview(ord, e.currentTarget)}
-                        onMouseLeave={scheduleClosePreview}
-                        onFocus={(e) => openOrderPreview(ord, e.currentTarget)}
-                        onBlur={scheduleClosePreview}
-                        onClick={(e) => {
-                          if (isPreviewOpen) {
-                            closeOrderPreview();
-                          } else {
-                            openOrderPreview(ord, e.currentTarget);
-                          }
-                        }}
-                        className={`group flex cursor-pointer flex-col gap-1 rounded-md px-2 py-3 transition-colors focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/40 sm:flex-row sm:items-center sm:justify-between ${
-                          isPreviewOpen ? 'bg-[#eaf7f7]' : 'hover:bg-[#f2fbfb]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-[#082a4e]">
-                            {REQUEST_LABELS[ord.requestType] || ord.requestType}
-                            {ord.patientName ? ` · Patient : ${ord.patientName}` : ''}
-                          </p>
-                          <p className="mt-0.5 text-xs text-[#66798c]">
-                            {new Date(ord.createdAtMs).toLocaleDateString('fr-FR', {
-                              day: '2-digit',
-                              month: 'short',
-                              year: 'numeric',
-                            })}
-                            {ord.selectedTeeth.length > 0
-                              ? ` · Dents : ${ord.selectedTeeth.join(', ')}`
-                              : ''}
-                            {ord.shadeCode ? ` · Teinte ${ord.shadeCode}` : ''}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2.5 text-xs">
-                          {ord.estimateTotalDisplay && (
-                            <span className="font-mono font-semibold tabular-nums text-[#1f8286]">
-                              {ord.estimateTotalDisplay} DT
-                            </span>
-                          )}
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                              ord.deliveryStatus === 'envoye'
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-[#f4f7f9] text-[#4a5d70]'
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-[#364A5E]">
+                      Nom du praticien
+                    </label>
+                    <div className="relative">
+                      <User
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8EA0B2]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="text"
+                        required
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-[#364A5E]">
+                      Cabinet
+                    </label>
+                    <input
+                      type="text"
+                      value={editClinic}
+                      onChange={(e) => setEditClinic(e.target.value)}
+                      className="h-11 w-full rounded-xl border border-[#DCE5EC] bg-[#F7FAFC] px-3.5 text-sm text-[#152536] transition-all duration-200 hover:border-[#B9CBD8] focus:border-[#1F8286] focus:bg-white focus:outline-none focus:ring-4 focus:ring-[#3BB0B5]/15"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-semibold text-[#364A5E]">
+                      Téléphone
+                    </label>
+                    <div className="relative">
+                      <Phone
+                        className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8EA0B2]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="tel"
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        className={inputBaseClass}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {errorMsg && <p className="text-xs font-medium text-red-700">{errorMsg}</p>}
+                {profileSaved && (
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1f8286]">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Profil enregistré.
+                  </p>
+                )}
+
+                <div>
+                  <motion.button
+                    type="submit"
+                    whileTap={{ scale: 0.97 }}
+                    disabled={savingProfile}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-[#0C3661] to-[#082A4E] px-5 py-2.5 text-xs font-semibold text-white shadow-[0_8px_18px_-8px_rgba(8,42,78,0.6)] hover:from-[#124578] hover:to-[#0C3661] transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {savingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                    <span>{savingProfile ? 'Enregistrement…' : 'Enregistrer'}</span>
+                  </motion.button>
+                </div>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence initial={false}>
+          {showHistory && (
+            <motion.div
+              key="history-drawer"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.28, ease: PRECISION_EASE }}
+              className="overflow-hidden border-t border-[#dce5ec]"
+            >
+              <div className="p-5 sm:p-6">
+                {loadingOrders ? (
+                  <p className="text-xs text-[#66798c]">Chargement de l’historique…</p>
+                ) : orders.length === 0 ? (
+                  <p className="text-sm text-[#66798c]">
+                    Aucune commande enregistrée pour le moment. Vos prochains envois apparaîtront ici.
+                  </p>
+                ) : (
+                  <>
+                    <p className="mb-2.5 text-[11px] text-[#66798c]">
+                      Survolez ou cliquez sur une commande pour afficher la fiche envoyée au laboratoire.
+                    </p>
+                    <ul className="max-h-60 divide-y divide-[#ebf1f5] overflow-y-auto pr-1">
+                      {orders.map((ord) => {
+                        const isPreviewOpen = hoveredOrder?.id === ord.id;
+                        return (
+                          <li
+                            key={ord.id}
+                            tabIndex={0}
+                            aria-label={`Aperçu de la fiche ${REQUEST_LABELS[ord.requestType] || ord.requestType}${ord.patientName ? ` pour ${ord.patientName}` : ''}`}
+                            onMouseEnter={(e) => openOrderPreview(ord, e.currentTarget)}
+                            onMouseLeave={scheduleClosePreview}
+                            onFocus={(e) => openOrderPreview(ord, e.currentTarget)}
+                            onBlur={scheduleClosePreview}
+                            onClick={(e) => {
+                              if (isPreviewOpen) {
+                                closeOrderPreview();
+                              } else {
+                                openOrderPreview(ord, e.currentTarget);
+                              }
+                            }}
+                            className={`group flex cursor-pointer flex-col gap-1 rounded-lg px-2.5 py-3 transition-colors focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/40 sm:flex-row sm:items-center sm:justify-between ${
+                              isPreviewOpen ? 'bg-[#eaf7f7]' : 'hover:bg-[#f2fbfb]'
                             }`}
                           >
-                            {ord.deliveryStatus === 'envoye' ? 'Envoyé' : 'Brouillon'}
-                          </span>
-                          <Eye
-                            className={`h-3.5 w-3.5 transition-colors ${
-                              isPreviewOpen
-                                ? 'text-[#1f8286]'
-                                : 'text-[#8ea0b2] group-hover:text-[#1f8286]'
-                            }`}
-                            aria-hidden="true"
-                          />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
-          </div>
-        )}
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-[#082a4e]">
+                                {REQUEST_LABELS[ord.requestType] || ord.requestType}
+                                {ord.patientName ? ` · Patient : ${ord.patientName}` : ''}
+                              </p>
+                              <p className="mt-0.5 text-xs text-[#66798c]">
+                                {new Date(ord.createdAtMs).toLocaleDateString('fr-FR', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })}
+                                {ord.selectedTeeth.length > 0
+                                  ? ` · Dents : ${ord.selectedTeeth.join(', ')}`
+                                  : ''}
+                                {ord.shadeCode ? ` · Teinte ${ord.shadeCode}` : ''}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2.5 text-xs">
+                              {ord.estimateTotalDisplay && (
+                                <span className="font-mono font-semibold tabular-nums text-[#1f8286]">
+                                  {ord.estimateTotalDisplay} DT
+                                </span>
+                              )}
+                              <span
+                                className={`font-medium ${
+                                  ord.deliveryStatus === 'envoye'
+                                    ? 'text-emerald-700'
+                                    : 'text-[#66798c]'
+                                }`}
+                              >
+                                {ord.deliveryStatus === 'envoye' ? 'Envoyé' : 'Brouillon'}
+                              </span>
+                              <Eye
+                                className={`h-3.5 w-3.5 transition-colors ${
+                                  isPreviewOpen
+                                    ? 'text-[#1f8286]'
+                                    : 'text-[#8ea0b2] group-hover:text-[#1f8286]'
+                                }`}
+                                aria-hidden="true"
+                              />
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {hoveredOrder &&
           previewPos &&
@@ -496,9 +606,9 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
                 maxHeight: previewPos.maxHeight,
                 width: 'min(404px, calc(100vw - 24px))',
               }}
-              className="z-[90] flex flex-col overflow-hidden rounded-xl border border-[#00a6c7]/45 bg-white shadow-[0_20px_50px_rgba(8,42,78,0.28)]"
+              className="z-[90] flex flex-col overflow-hidden rounded-2xl border border-[#00a6c7]/45 bg-white shadow-[0_24px_60px_rgba(8,42,78,0.3)]"
             >
-              <div className="flex items-center justify-between gap-2 bg-[#082a4e] px-3 py-2 text-white">
+              <div className="flex items-center justify-between gap-2 bg-[#082a4e] px-3.5 py-2.5 text-white">
                 <div className="flex min-w-0 items-center gap-2">
                   <FileText className="h-3.5 w-3.5 shrink-0 text-[#5cd0d5]" aria-hidden="true" />
                   <span className="truncate text-xs font-semibold">
@@ -548,7 +658,7 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
     );
   }
 
-  // Signed-out doctor login / signup box
+  // Signed-out doctor login / signup / reset card — modernized & smoothly animated
   const handleAuthSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -599,171 +709,342 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
     }
   };
 
-  return (
-    <div id={anchorId} className={`${cardClass} ${embedded ? 'p-1' : 'p-5 sm:p-6'}`}>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-2.5">
-          <UserPlus className="mt-0.5 h-5 w-5 shrink-0 text-[#1f8286]" aria-hidden="true" />
-          <div>
-            <h3 className="text-base font-bold text-[#082a4e]">Espace praticien</h3>
-            <p className="text-xs text-[#66798c]">
-              Créez un compte ou connectez-vous pour pré-remplir vos fiches et suivre vos commandes.
-            </p>
-          </div>
-        </div>
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setErrorMsg(null);
+    setInfoMsg(null);
+  };
 
-        <div className="inline-flex self-start rounded-md border border-[#dce5ec] bg-[#f4f7f9] p-0.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setErrorMsg(null);
-              setInfoMsg(null);
-            }}
-            className={`rounded px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-              mode === 'login' ? 'bg-[#082a4e] text-white' : 'text-[#4a5d70] hover:text-[#082a4e]'
-            }`}
+  const activePillLayoutId = `${idBase}-mode-indicator`;
+
+  return (
+    <div id={anchorId} className={cardClass}>
+      {/* Luminous brand accent hairline */}
+      {!embedded && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#082A4E] via-[#3BB0B5] to-[#E5C17B]"
+        />
+      )}
+
+      {/* Refined header zone */}
+      <div
+        className={`relative overflow-hidden ${
+          embedded ? 'pb-5' : 'border-b border-[#EBF1F5] bg-gradient-to-br from-[#F4F8FB] via-white to-[#EEF7F7]/70 px-6 pb-5 pt-6 sm:px-7'
+        }`}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-[#3BB0B5]/12 blur-2xl"
+        />
+
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#082A4E] to-[#124578] text-[#5CD0D5] shadow-[0_10px_22px_-10px_rgba(8,42,78,0.55)]">
+              <AnimatePresence mode="wait" initial={false}>
+                {mode === 'reset' ? (
+                  <motion.span
+                    key="icon-reset"
+                    initial={{ scale: 0.7, opacity: 0, rotate: -15 }}
+                    animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                    exit={{ scale: 0.7, opacity: 0, rotate: 15 }}
+                    transition={{ duration: 0.18, ease: PRECISION_EASE }}
+                  >
+                    <KeyRound className="h-5 w-5" aria-hidden="true" />
+                  </motion.span>
+                ) : mode === 'register' ? (
+                  <motion.span
+                    key="icon-register"
+                    initial={{ scale: 0.7, opacity: 0, rotate: -10 }}
+                    animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                    exit={{ scale: 0.7, opacity: 0, rotate: 10 }}
+                    transition={{ duration: 0.18, ease: PRECISION_EASE }}
+                  >
+                    <UserPlus className="h-5 w-5" aria-hidden="true" />
+                  </motion.span>
+                ) : (
+                  <motion.span
+                    key="icon-login"
+                    initial={{ scale: 0.7, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.7, opacity: 0 }}
+                    transition={{ duration: 0.18, ease: PRECISION_EASE }}
+                  >
+                    <User className="h-5 w-5" aria-hidden="true" />
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </div>
+            <div>
+              <h3 className="font-display text-lg font-extrabold tracking-tight text-[#082a4e]">
+                Espace praticien
+              </h3>
+              <p className="mt-0.5 max-w-sm text-xs leading-relaxed text-[#5C7084]">
+                Créez un compte ou connectez-vous pour pré-remplir vos fiches et suivre vos commandes.
+              </p>
+            </div>
+          </div>
+
+          {/* Smooth sliding segmented control */}
+          <div
+            role="tablist"
+            aria-label="Mode d’authentification"
+            className="relative inline-flex self-start rounded-xl border border-[#DCE5EC] bg-[#EEF3F7]/90 p-1 shrink-0 shadow-[inset_0_1px_2px_rgba(8,42,78,0.05)]"
           >
-            Connexion
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('register');
-              setErrorMsg(null);
-              setInfoMsg(null);
-            }}
-            className={`rounded px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-              mode === 'register' ? 'bg-[#082a4e] text-white' : 'text-[#4a5d70] hover:text-[#082a4e]'
-            }`}
-          >
-            Créer un compte
-          </button>
+            {(
+              [
+                { id: 'login', label: 'Connexion' },
+                { id: 'register', label: 'Créer un compte' },
+              ] as const
+            ).map((tab) => {
+              const isActive = mode === tab.id || (mode === 'reset' && tab.id === 'login');
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => switchMode(tab.id)}
+                  className={`relative rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3BB0B5] ${
+                    isActive ? 'text-white' : 'text-[#4A5D70] hover:text-[#082A4E]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId={activePillLayoutId}
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 rounded-lg bg-gradient-to-b from-[#0C3661] to-[#082A4E] shadow-[0_4px_12px_-4px_rgba(8,42,78,0.5)]"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      <form onSubmit={handleAuthSubmit} noValidate className="mt-5 space-y-3.5">
-        {mode === 'register' && (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor={`${idBase}-name`} className="block text-xs font-medium text-[#4a5d70]">
-                Nom du praticien *
-              </label>
-              <input
-                id={`${idBase}-name`}
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Dr. ..."
-                className="mt-1 h-9 w-full rounded-md border border-[#dce5ec] bg-white px-2.5 text-sm text-[#152536] placeholder:text-[#8ea0b2] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
-              />
-            </div>
-            <div>
-              <label htmlFor={`${idBase}-phone`} className="block text-xs font-medium text-[#4a5d70]">
-                Téléphone
-              </label>
-              <input
-                id={`${idBase}-phone`}
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="Ex. 20 000 000"
-                className="mt-1 h-9 w-full rounded-md border border-[#dce5ec] bg-white px-2.5 text-sm text-[#152536] placeholder:text-[#8ea0b2] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
-              />
-            </div>
-          </div>
-        )}
+      {/* Smooth form body */}
+      <form
+        onSubmit={handleAuthSubmit}
+        noValidate
+        className={embedded ? 'space-y-4 pt-1' : 'space-y-4 p-6 sm:p-7'}
+      >
+        <AnimatePresence initial={false}>
+          {mode === 'register' && (
+            <motion.div
+              key="register-extra-fields"
+              initial={{ opacity: 0, height: 0, y: -6 }}
+              animate={{ opacity: 1, height: 'auto', y: 0 }}
+              exit={{ opacity: 0, height: 0, y: -6 }}
+              transition={{ duration: 0.26, ease: PRECISION_EASE }}
+              className="overflow-hidden"
+            >
+              <div className="grid grid-cols-1 gap-3.5 pb-0.5 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor={`${idBase}-name`}
+                    className="mb-1.5 block text-xs font-semibold text-[#364A5E]"
+                  >
+                    Nom du praticien *
+                  </label>
+                  <div className="relative">
+                    <User
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8EA0B2]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id={`${idBase}-name`}
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Dr. ..."
+                      className={inputBaseClass}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label
+                    htmlFor={`${idBase}-phone`}
+                    className="mb-1.5 block text-xs font-semibold text-[#364A5E]"
+                  >
+                    Téléphone
+                  </label>
+                  <div className="relative">
+                    <Phone
+                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8EA0B2]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id={`${idBase}-phone`}
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="Ex. 20 000 000"
+                      className={inputBaseClass}
+                    />
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        <div className={`grid grid-cols-1 gap-3 ${mode === 'reset' ? '' : 'sm:grid-cols-2'}`}>
+        <div className={`grid grid-cols-1 gap-3.5 ${mode === 'reset' ? '' : 'sm:grid-cols-2'}`}>
           <div>
-            <label htmlFor={`${idBase}-email`} className="block text-xs font-medium text-[#4a5d70]">
+            <label
+              htmlFor={`${idBase}-email`}
+              className="mb-1.5 block text-xs font-semibold text-[#364A5E]"
+            >
               Adresse e-mail *
             </label>
-            <input
-              id={`${idBase}-email`}
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="docteur@cabinet.tn"
-              className="mt-1 h-9 w-full rounded-md border border-[#dce5ec] bg-white px-2.5 text-sm text-[#152536] placeholder:text-[#8ea0b2] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
-            />
-          </div>
-
-          {mode !== 'reset' && (
-            <div>
-              <label htmlFor={`${idBase}-password`} className="block text-xs font-medium text-[#4a5d70]">
-                Mot de passe *
-              </label>
+            <div className="relative">
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8EA0B2]"
+                aria-hidden="true"
+              />
               <input
-                id={`${idBase}-password`}
-                type="password"
+                id={`${idBase}-email`}
+                type="email"
                 required
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'register' ? '6 caractères minimum' : '••••••••'}
-                className="mt-1 h-9 w-full rounded-md border border-[#dce5ec] bg-white px-2.5 text-sm text-[#152536] placeholder:text-[#8ea0b2] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="docteur@cabinet.tn"
+                className={inputBaseClass}
               />
             </div>
-          )}
+          </div>
+
+          <AnimatePresence initial={false}>
+            {mode !== 'reset' && (
+              <motion.div
+                key="password-field"
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 10 }}
+                transition={{ duration: 0.22, ease: PRECISION_EASE }}
+              >
+                <label
+                  htmlFor={`${idBase}-password`}
+                  className="mb-1.5 block text-xs font-semibold text-[#364A5E]"
+                >
+                  Mot de passe *
+                </label>
+                <div className="relative">
+                  <Lock
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8EA0B2]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id={`${idBase}-password`}
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === 'register' ? '6 caractères minimum' : '••••••••'}
+                    className={`${inputBaseClass} pr-10`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#8EA0B2] transition-colors hover:bg-[#EBF1F5] hover:text-[#082A4E] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3BB0B5]"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
-        {errorMsg && (
-          <p role="alert" className="text-xs font-medium leading-relaxed text-red-700">
-            {errorMsg}
-          </p>
-        )}
-        {infoMsg && <p className="text-xs font-medium text-[#1f8286]">{infoMsg}</p>}
+        {/* Feedback notices */}
+        <AnimatePresence mode="wait">
+          {errorMsg && (
+            <motion.div
+              key="auth-error"
+              role="alert"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: PRECISION_EASE }}
+              className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-red-700"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </motion.div>
+          )}
+          {infoMsg && !errorMsg && (
+            <motion.div
+              key="auth-info"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: PRECISION_EASE }}
+              className="flex items-start gap-2.5 rounded-xl border border-[#3BB0B5]/35 bg-[#3BB0B5]/[0.08] px-3.5 py-2.5 text-xs font-medium leading-relaxed text-[#17696D]"
+            >
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#1F8286]" aria-hidden="true" />
+              <span>{infoMsg}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-1">
-          <button
-            type="submit"
-            disabled={busy}
-            className="inline-flex items-center justify-center gap-2 rounded-md bg-[#082a4e] px-4 py-2 text-xs font-medium text-white hover:bg-[#0f3b69] transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-          >
-            {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-            <span>
-              {mode === 'login'
-                ? 'Se connecter'
-                : mode === 'register'
-                  ? 'Créer mon compte'
-                  : 'Envoyer le lien'}
-            </span>
-          </button>
+        {/* Actions row */}
+        <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <motion.button
+              type="submit"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ duration: 0.16, ease: PRECISION_EASE }}
+              disabled={busy}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#0C3661] to-[#082A4E] px-5 text-sm font-semibold text-white shadow-[0_10px_22px_-10px_rgba(8,42,78,0.65),inset_0_1px_0_rgba(255,255,255,0.16)] hover:from-[#124578] hover:to-[#0C3661] transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3BB0B5] focus-visible:ring-offset-2"
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              <span>
+                {mode === 'login'
+                  ? 'Se connecter'
+                  : mode === 'register'
+                    ? 'Créer mon compte'
+                    : 'Envoyer le lien'}
+              </span>
+            </motion.button>
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleGoogleSignIn}
-            className="inline-flex items-center justify-center gap-2 rounded-md border border-[#dce5ec] bg-white px-4 py-2 text-xs font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-          >
-            <span>Continuer avec Google</span>
-          </button>
+            <motion.button
+              type="button"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ duration: 0.16, ease: PRECISION_EASE }}
+              disabled={busy}
+              onClick={handleGoogleSignIn}
+              className="inline-flex h-11 items-center justify-center gap-2.5 rounded-xl border border-[#DCE5EC] bg-white px-4 text-sm font-semibold text-[#1E2E3E] shadow-[0_2px_8px_-4px_rgba(8,42,78,0.1)] hover:border-[#3BB0B5]/60 hover:bg-[#F7FAFC] transition-all cursor-pointer disabled:opacity-60 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3BB0B5] focus-visible:ring-offset-2"
+            >
+              <GoogleMark />
+              <span>Continuer avec Google</span>
+            </motion.button>
+          </div>
 
           {mode === 'login' ? (
             <button
               type="button"
-              onClick={() => {
-                setMode('reset');
-                setErrorMsg(null);
-                setInfoMsg(null);
-              }}
-              className="ml-auto text-xs font-medium text-[#66798c] hover:text-[#082a4e] underline underline-offset-2 cursor-pointer"
+              onClick={() => switchMode('reset')}
+              className="self-start text-xs font-semibold text-[#1F8286] hover:text-[#082A4E] underline-offset-4 hover:underline transition-colors cursor-pointer sm:self-center whitespace-nowrap"
             >
               Mot de passe oublié ?
             </button>
           ) : mode === 'reset' ? (
             <button
               type="button"
-              onClick={() => {
-                setMode('login');
-                setErrorMsg(null);
-                setInfoMsg(null);
-              }}
-              className="ml-auto text-xs font-medium text-[#66798c] hover:text-[#082a4e] underline underline-offset-2 cursor-pointer"
+              onClick={() => switchMode('login')}
+              className="self-start text-xs font-semibold text-[#1F8286] hover:text-[#082A4E] underline-offset-4 hover:underline transition-colors cursor-pointer sm:self-center whitespace-nowrap"
             >
               Retour à la connexion
             </button>

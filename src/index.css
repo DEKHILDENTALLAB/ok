@@ -27,8 +27,10 @@
   html {
     font-family: var(--font-sans);
     color: var(--color-ink-primary);
-    background-color: var(--color-surface-canvas);
+    background-color: #d8e5f0;
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1,
@@ -37,10 +39,42 @@
   h4 {
     font-family: var(--font-display);
   }
+
+  ::selection {
+    background-color: rgba(59, 176, 181, 0.24);
+    color: #041426;
+  }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Subtle architectural precision grid textures */
+.ddl-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.ddl-grid-light {
+  background-image: radial-gradient(rgba(8, 42, 78, 0.065) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* Studio-grade layered card shadows */
+.ddl-shadow-studio {
+  box-shadow:
+    0 1px 2px rgba(4, 20, 38, 0.04),
+    0 12px 32px -12px rgba(8, 42, 78, 0.12),
+    0 24px 60px -28px rgba(8, 42, 78, 0.16);
+}
+
+.ddl-shadow-dark {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 24px 56px -18px rgba(4, 20, 38, 0.55);
 }
 
 @keyframes ddl-ken-burns {
@@ -75,12 +109,312 @@
   will-change: transform;
 }
 
+@keyframes ddl-marquee-left {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes ddl-marquee-right {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ddl-marquee-left {
+  animation: ddl-marquee-left 56s linear infinite;
+  will-change: transform;
+}
+
+.ddl-marquee-right {
+  animation: ddl-marquee-right 52s linear infinite;
+  will-change: transform;
+}
+
+.ddl-marquee-wrapper:hover .ddl-marquee-left,
+.ddl-marquee-wrapper:hover .ddl-marquee-right {
+  animation-play-state: paused;
+}
+
+/* Unified animated atmospheric background canvas */
+.ddl-ambient-base {
+  background:
+    radial-gradient(120% 90% at 10% 10%, rgba(190, 224, 232, 0.72), transparent 60%),
+    radial-gradient(100% 80% at 90% 20%, rgba(196, 214, 232, 0.68), transparent 60%),
+    radial-gradient(90% 90% at 25% 90%, rgba(235, 228, 210, 0.55), transparent 60%),
+    linear-gradient(135deg, #d8e5f0 0%, #e4eef4 38%, #dce9ee 68%, #e5ebf1 100%);
+}
+
+.ddl-grid-canvas {
+  background-image:
+    linear-gradient(to right, rgba(8, 42, 78, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(8, 42, 78, 0.04) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+.ddl-grid-drafting {
+  background-image:
+    linear-gradient(to right, rgba(8, 42, 78, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(8, 42, 78, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+@keyframes ddl-orb-drift-1 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(120px, 70px, 0) scale(1.14);
+  }
+}
+
+@keyframes ddl-orb-drift-2 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-110px, 90px, 0) scale(1.12);
+  }
+}
+
+@keyframes ddl-orb-drift-3 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(95px, -85px, 0) scale(1.15);
+  }
+}
+
+@keyframes ddl-orb-drift-4 {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
+  50% {
+    transform: translate3d(-85px, -70px, 0) scale(0.95);
+  }
+}
+
+@keyframes ddl-canvas-sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-12deg);
+  }
+  100% {
+    transform: translate3d(340%, 0, 0) skewX(-12deg);
+  }
+}
+
+.ddl-orb-1 {
+  animation: ddl-orb-drift-1 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ddl-orb-2 {
+  animation: ddl-orb-drift-2 27s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ddl-orb-3 {
+  animation: ddl-orb-drift-3 25s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ddl-orb-4 {
+  animation: ddl-orb-drift-4 30s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ddl-canvas-sweep {
+  animation: ddl-canvas-sweep 18s linear infinite;
+  will-change: transform;
+}
+
+@keyframes ddl-float-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-12px, 16px, 0);
+  }
+}
+
+@keyframes ddl-float-reverse {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(10px, -18px, 0);
+  }
+}
+
+@keyframes ddl-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ddl-spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes ddl-scan-y {
+  0% {
+    transform: translate3d(0, -10%, 0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(0, 1100%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes ddl-radar-pulse {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.42;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes ddl-sway-gentle {
+  0%,
+  100% {
+    transform: rotate(-2deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(2.5deg) translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes ddl-layer-pulse {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.22;
+  }
+  50% {
+    transform: translate3d(14px, 0, 0);
+    opacity: 0.48;
+  }
+}
+
+@keyframes ddl-drift-horizontal {
+  0%,
+  100% {
+    transform: translate3d(-18px, 0, 0);
+  }
+  50% {
+    transform: translate3d(18px, -10px, 0);
+  }
+}
+
+.ddl-float-slow {
+  animation: ddl-float-slow 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ddl-float-slow-delayed {
+  animation: ddl-float-slow 19s ease-in-out -6s infinite;
+  will-change: transform;
+}
+
+.ddl-float-reverse {
+  animation: ddl-float-reverse 18s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ddl-spin-slow {
+  animation: ddl-spin-slow 90s linear infinite;
+  will-change: transform;
+}
+
+.ddl-spin-reverse {
+  animation: ddl-spin-reverse 70s linear infinite;
+  will-change: transform;
+}
+
+.ddl-scan-y {
+  animation: ddl-scan-y 11s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ddl-radar-pulse {
+  animation: ddl-radar-pulse 6.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.ddl-radar-pulse-delayed {
+  animation: ddl-radar-pulse 6.5s cubic-bezier(0.22, 1, 0.36, 1) -3.25s infinite;
+  will-change: transform, opacity;
+}
+
+.ddl-sway-gentle {
+  animation: ddl-sway-gentle 12s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.ddl-layer-pulse {
+  animation: ddl-layer-pulse 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ddl-drift-horizontal {
+  animation: ddl-drift-horizontal 20s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .ddl-ken-burns,
-  .ddl-shimmer {
+  .ddl-shimmer,
+  .ddl-marquee-left,
+  .ddl-marquee-right,
+  .ddl-orb-1,
+  .ddl-orb-2,
+  .ddl-orb-3,
+  .ddl-orb-4,
+  .ddl-canvas-sweep,
+  .ddl-float-slow,
+  .ddl-float-slow-delayed,
+  .ddl-float-reverse,
+  .ddl-spin-slow,
+  .ddl-spin-reverse,
+  .ddl-scan-y,
+  .ddl-radar-pulse,
+  .ddl-radar-pulse-delayed,
+  .ddl-sway-gentle,
+  .ddl-layer-pulse,
+  .ddl-drift-horizontal {
     animation: none;
   }
   *,

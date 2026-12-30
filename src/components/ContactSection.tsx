@@ -37,6 +37,7 @@ import { DoctorAccountCard } from './DoctorAccountCard';
 import { OrderSlipCard } from './OrderSlipCard';
 import { useAuth } from '../context/AuthContext';
 import { PRECISION_EASE, Reveal } from './MotionPrimitives';
+import { SectionBackdrop } from './SectionBackdrop';
 import {
   formatFrenchDate,
   formatIsoDate,
@@ -805,8 +806,9 @@ export function ContactSection({
   const currentSlipData = buildOrderSlipData();
 
   return (
-    <section id="contact" className="overflow-x-clip bg-[#f4f7f9] py-20 lg:py-24">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+    <section id="contact" className="relative bg-transparent py-20 lg:py-24">
+      <SectionBackdrop variant="contact" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <Reveal className="max-w-2xl">
           <p className="text-xs font-semibold tracking-[0.1em] text-[#1F8286] uppercase">
             Contact & localisation
@@ -823,12 +825,18 @@ export function ContactSection({
         <div className="mt-12 grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
           {/* Left column: verified lab coordinates */}
           <Reveal x={-16} y={12} className="space-y-6 lg:col-span-5">
-            <div className="rounded-xl border border-[#dce5ec] bg-white p-6 shadow-xs sm:p-7">
-              <h3 className="text-base font-bold text-[#082a4e]">Coordonnées du laboratoire</h3>
+            <div className="relative overflow-hidden rounded-2xl border border-[#dce5ec] bg-white p-6 ddl-shadow-studio sm:p-7">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#082A4E] via-[#3BB0B5] to-[#E5C17B]"
+              />
+              <h3 className="pt-1 font-display text-base font-bold text-[#082a4e]">Coordonnées du laboratoire</h3>
 
               <div className="mt-6 space-y-5 divide-y divide-[#ebf1f5]">
                 <div className="flex items-start gap-3.5">
-                  <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#1f8286]" aria-hidden="true" />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#3BB0B5]/12 text-[#1f8286]">
+                    <MapPin className="h-4.5 w-4.5" aria-hidden="true" />
+                  </span>
                   <div>
                     <p className="text-xs font-medium text-[#66798c]">Adresse</p>
                     <p className="mt-1 text-sm font-medium text-[#152536]">
@@ -847,7 +855,9 @@ export function ContactSection({
                 </div>
 
                 <div className="flex items-start gap-3.5 pt-5">
-                  <Phone className="mt-0.5 h-5 w-5 shrink-0 text-[#1f8286]" aria-hidden="true" />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#3BB0B5]/12 text-[#1f8286]">
+                    <Phone className="h-4.5 w-4.5" aria-hidden="true" />
+                  </span>
                   <div>
                     <p className="text-xs font-medium text-[#66798c]">
                       Téléphone & WhatsApp · {LAB_INFO.ownerName}
@@ -876,7 +886,9 @@ export function ContactSection({
                 </div>
 
                 <div className="flex items-start gap-3.5 pt-5">
-                  <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#1f8286]" aria-hidden="true" />
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#3BB0B5]/12 text-[#1f8286]">
+                    <Mail className="h-4.5 w-4.5" aria-hidden="true" />
+                  </span>
                   <div>
                     <p className="text-xs font-medium text-[#66798c]">E-mail</p>
                     <a
@@ -894,7 +906,7 @@ export function ContactSection({
           {/* Right column: doctor account + validated request form */}
           <Reveal x={16} y={12} delay={0.08} className="lg:col-span-7">
             <DoctorAccountCard />
-            <div className="rounded-xl border border-[#dce5ec] bg-white p-6 shadow-xs sm:p-8">
+            <div className="rounded-2xl border border-[#dce5ec] bg-white p-6 ddl-shadow-studio sm:p-8">
               {!authReady ? (
                 <div className="flex items-center gap-2.5 py-6 text-sm text-[#66798c]">
                   <Loader2 className="h-4 w-4 animate-spin text-[#1f8286]" aria-hidden="true" />

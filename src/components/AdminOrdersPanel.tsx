@@ -63,6 +63,150 @@ const REQUEST_LABELS: Record<SavedOrderSummary['requestType'], string> = {
 
 const PAGE_SIZE = 100;
 
+const DEMO_PROFILES: Record<string, DoctorProfile> = {
+  'demo-dr-a': {
+    uid: 'demo-dr-a',
+    email: 'dr.exemple.a@cabinet-demo.example',
+    fullName: 'Dr. Exemple A',
+    clinicName: 'Cabinet Dentaire Démo — Centre',
+    phone: '+216 00 100 001',
+  },
+  'demo-dr-b': {
+    uid: 'demo-dr-b',
+    email: 'dr.exemple.b@sourire-demo.example',
+    fullName: 'Dr. Exemple B',
+    clinicName: 'Centre Sourire Démo',
+    phone: '+216 00 100 002',
+  },
+  'demo-dr-c': {
+    uid: 'demo-dr-c',
+    email: 'dr.exemple.c@azur-demo.example',
+    fullName: 'Dr. Exemple C',
+    clinicName: 'Clinique Azur Démo',
+    phone: '+216 00 100 003',
+  },
+  'demo-dr-d': {
+    uid: 'demo-dr-d',
+    email: 'dr.exemple.d@atlas-demo.example',
+    fullName: 'Dr. Exemple D',
+    clinicName: 'Cabinet Atlas Démo',
+    phone: '+216 00 100 004',
+  },
+};
+
+function createDemoOrders(): SavedOrderSummary[] {
+  const now = Date.now();
+  const hour = 60 * 60 * 1000;
+  const day = 24 * hour;
+  return [
+    {
+      id: 'DEMO-2026-0101',
+      ownerId: 'demo-dr-a',
+      doctorName: 'Dr. Exemple A',
+      clinicName: 'Cabinet Dentaire Démo — Centre',
+      patientName: 'Patient démo 01',
+      requestType: 'empreinte',
+      selectedTeeth: ['11', '12', '21', '22'],
+      shadeCode: 'A1',
+      estimateSummary: '4 × Facette E.max stratifiée (bloc incisif supérieur)',
+      estimateTotalDisplay: '1 120',
+      attachmentNames: ['scan_patient_demo_01_sup.stl', 'photo_teinte_A1.jpg'],
+      deliveryStatus: 'envoye',
+      createdAtMs: now - 2 * hour,
+    },
+    {
+      id: 'DEMO-2026-0102',
+      ownerId: 'demo-dr-b',
+      doctorName: 'Dr. Exemple B',
+      clinicName: 'Centre Sourire Démo',
+      patientName: 'Patient démo 02',
+      requestType: 'devis',
+      selectedTeeth: ['36', '37', '38'],
+      shadeCode: 'A2',
+      estimateSummary: 'Bridge zircone multicouche 3 éléments sur dents naturelles',
+      estimateTotalDisplay: '690',
+      attachmentNames: ['empreinte_mandibulaire_demo.stl'],
+      deliveryStatus: 'envoye',
+      createdAtMs: now - 5 * hour,
+    },
+    {
+      id: 'DEMO-2026-0103',
+      ownerId: 'demo-dr-c',
+      doctorName: 'Dr. Exemple C',
+      clinicName: 'Clinique Azur Démo',
+      patientName: 'Patient démo 03',
+      requestType: 'decouverte',
+      selectedTeeth: ['14', '15', '16'],
+      shadeCode: '1M2',
+      estimateSummary: 'Couronne sur implant zircone transvissée + guide chirurgical',
+      estimateTotalDisplay: '540',
+      attachmentNames: ['cbct_demo_03.stl', 'scan_intraoral_demo_03.stl'],
+      deliveryStatus: 'envoye',
+      createdAtMs: now - 2 * day,
+    },
+    {
+      id: 'DEMO-2026-0104',
+      ownerId: 'demo-dr-a',
+      doctorName: 'Dr. Exemple A',
+      clinicName: 'Cabinet Dentaire Démo — Centre',
+      patientName: 'Patient démo 04',
+      requestType: 'reparation',
+      selectedTeeth: ['44', '45'],
+      shadeCode: 'A3',
+      estimateSummary: 'Réparation prothèse partielle résine + ajout 2 dents',
+      estimateTotalDisplay: '145',
+      attachmentNames: ['photo_fracture_demo.jpg'],
+      deliveryStatus: 'manuel',
+      createdAtMs: now - 4 * day,
+    },
+    {
+      id: 'DEMO-2026-0105',
+      ownerId: 'demo-dr-d',
+      doctorName: 'Dr. Exemple D',
+      clinicName: 'Cabinet Atlas Démo',
+      patientName: 'Patient démo 05',
+      requestType: 'empreinte',
+      selectedTeeth: ['13', '23'],
+      shadeCode: 'B1',
+      estimateSummary: '2 × Couronne zircone cosmétique (morphologie canine)',
+      estimateTotalDisplay: '480',
+      attachmentNames: ['arcade_max_demo_05.stl'],
+      deliveryStatus: 'envoye',
+      createdAtMs: now - 9 * day,
+    },
+    {
+      id: 'DEMO-2026-0106',
+      ownerId: 'demo-dr-b',
+      doctorName: 'Dr. Exemple B',
+      clinicName: 'Centre Sourire Démo',
+      patientName: 'Patient démo 06',
+      requestType: 'renseignement',
+      selectedTeeth: [],
+      shadeCode: undefined,
+      estimateSummary: 'Demande de délai pour une arcade complète All-on-4 provisoire',
+      estimateTotalDisplay: undefined,
+      attachmentNames: [],
+      deliveryStatus: 'manuel',
+      createdAtMs: now - 16 * day,
+    },
+    {
+      id: 'DEMO-2026-0107',
+      ownerId: 'demo-dr-c',
+      doctorName: 'Dr. Exemple C',
+      clinicName: 'Clinique Azur Démo',
+      patientName: 'Patient démo 07',
+      requestType: 'devis',
+      selectedTeeth: ['24', '25', '26', '27'],
+      shadeCode: 'A2',
+      estimateSummary: 'Inlay-onlay E.max (×2) et couronnes zircone postérieures (×2)',
+      estimateTotalDisplay: '860',
+      attachmentNames: ['scan_hemi_arcade_demo.stl'],
+      deliveryStatus: 'envoye',
+      createdAtMs: now - 25 * day,
+    },
+  ];
+}
+
 function toLocalDateInput(ms: number): string {
   const d = new Date(ms);
   const year = d.getFullYear();
@@ -147,6 +291,10 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [recheckBusy, setRecheckBusy] = useState(false);
 
+  // Read-only UI preview mode (synthetic demo data only, never reads Firestore)
+  const [previewMode, setPreviewMode] = useState(false);
+  const demoOrders = useMemo(() => createDemoOrders(), []);
+
   // Orders & doctor directory state
   const [orders, setOrders] = useState<SavedOrderSummary[]>([]);
   const [doctorProfiles, setDoctorProfiles] = useState<Record<string, DoctorProfile>>({});
@@ -158,6 +306,10 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
     message: string;
     isPermissionDenied: boolean;
   } | null>(null);
+
+  const isDemoMode = previewMode && !(user && isAdmin);
+  const activeOrders = isDemoMode ? demoOrders : orders;
+  const activeDoctorProfiles = isDemoMode ? DEMO_PROFILES : doctorProfiles;
 
   // Filter & sort state
   const [selectedDentist, setSelectedDentist] = useState<string>('all');
@@ -324,7 +476,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
   // Build unique dentist dropdown options with counts
   const dentistOptions = useMemo(() => {
     const counts = new Map<string, { label: string; count: number }>();
-    for (const ord of orders) {
+    for (const ord of activeOrders) {
       const label = ord.doctorName.trim() || 'Praticien';
       const key = label.toLowerCase();
       const existing = counts.get(key);
@@ -337,7 +489,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
     return Array.from(counts.entries())
       .map(([key, val]) => ({ key, ...val }))
       .sort((a, b) => a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }));
-  }, [orders]);
+  }, [activeOrders]);
 
   // Apply all filters & sorting
   const filteredOrders = useMemo(() => {
@@ -345,7 +497,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
     const toMs = parseLocalDateEnd(dateTo);
     const q = searchQuery.trim().toLowerCase();
 
-    const list = orders.filter((ord) => {
+    const list = activeOrders.filter((ord) => {
       if (selectedDentist !== 'all' && ord.doctorName.trim().toLowerCase() !== selectedDentist) {
         return false;
       }
@@ -362,7 +514,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
         return false;
       }
       if (q) {
-        const docProfile = ord.ownerId ? doctorProfiles[ord.ownerId] : undefined;
+        const docProfile = ord.ownerId ? activeDoctorProfiles[ord.ownerId] : undefined;
         const haystack = [
           ord.id,
           ord.doctorName,
@@ -403,7 +555,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
     }
     return sorted;
   }, [
-    orders,
+    activeOrders,
     selectedDentist,
     dateFrom,
     dateTo,
@@ -411,7 +563,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
     statusFilter,
     searchQuery,
     sortBy,
-    doctorProfiles,
+    activeDoctorProfiles,
   ]);
 
   const kpis = useMemo(() => {
@@ -468,7 +620,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
 
     const rows = filteredOrders.map((ord) => {
       const d = new Date(ord.createdAtMs);
-      const docProfile = ord.ownerId ? doctorProfiles[ord.ownerId] : undefined;
+      const docProfile = ord.ownerId ? activeDoctorProfiles[ord.ownerId] : undefined;
       return [
         ord.id,
         d.toLocaleDateString('fr-FR'),
@@ -495,7 +647,8 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `commandes_dekhil_${toLocalDateInput(Date.now())}.csv`;
+    const prefix = isDemoMode ? 'apercu_commandes_dekhil' : 'commandes_dekhil';
+    link.download = `${prefix}_${toLocalDateInput(Date.now())}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -535,9 +688,11 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
 
   const activeOrderSlipData = useMemo(() => {
     if (!activeOrder) return null;
-    const cached = readCachedOrderSlip(activeOrder.id);
-    if (cached) return cached;
-    const docProfile = activeOrder.ownerId ? doctorProfiles[activeOrder.ownerId] : undefined;
+    if (!isDemoMode) {
+      const cached = readCachedOrderSlip(activeOrder.id);
+      if (cached) return cached;
+    }
+    const docProfile = activeOrder.ownerId ? activeDoctorProfiles[activeOrder.ownerId] : undefined;
     return buildOrderSlipFromSavedOrder(activeOrder, {
       requestTypeLabel: REQUEST_LABELS[activeOrder.requestType] || activeOrder.requestType,
       phone: docProfile?.phone || undefined,
@@ -545,7 +700,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
       fallbackDoctorName: docProfile?.fullName || undefined,
       fallbackClinicName: docProfile?.clinicName || undefined,
     });
-  }, [activeOrder, doctorProfiles]);
+  }, [activeOrder, activeDoctorProfiles, isDemoMode]);
 
   // Top Header shared across all states
   const header = (
@@ -582,23 +737,25 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {user && isAdmin && (
+          {((user && isAdmin) || isDemoMode) && (
             <>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => {
-                  void loadOrdersPage('reset');
-                  void loadDoctorProfiles();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-md border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs font-medium text-[#082A4E] hover:bg-[#F4F7F9] transition-colors cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 text-[#1F8286] ${loading ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span className="hidden md:inline">Actualiser</span>
-              </button>
+              {!isDemoMode && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    void loadOrdersPage('reset');
+                    void loadDoctorProfiles();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#DCE5EC] bg-white px-3 py-1.5 text-xs font-medium text-[#082A4E] hover:bg-[#F4F7F9] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 text-[#1F8286] ${loading ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span className="hidden md:inline">Actualiser</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -610,6 +767,20 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                 <span className="hidden sm:inline">Exporter CSV</span>
               </button>
             </>
+          )}
+
+          {isDemoMode && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveOrder(null);
+                setPreviewMode(false);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors cursor-pointer"
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Quitter l’aperçu</span>
+            </button>
           )}
 
           {user && (
@@ -634,7 +805,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
   );
 
   // Loading auth state
-  if (!authReady || checkingAdmin) {
+  if ((!authReady || checkingAdmin) && !previewMode) {
     return (
       <div className="min-h-screen bg-[#F4F7F9]">
         {header}
@@ -649,7 +820,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
   }
 
   // Signed-out Admin Sign-In screen
-  if (!user) {
+  if (!user && !previewMode) {
     return (
       <div className="min-h-screen bg-[#F4F7F9]">
         {header}
@@ -734,6 +905,25 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                 <span>Se connecter</span>
               </button>
             </form>
+
+            <div className="mt-6 border-t border-[#EBF1F5] pt-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveOrder(null);
+                  resetFilters();
+                  setPreviewMode(true);
+                }}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#3BB0B5]/50 bg-[#F2FBFB] px-4 py-2.5 text-xs font-semibold text-[#082A4E] hover:border-[#1F8286] hover:bg-[#E4F6F6] transition-colors cursor-pointer"
+              >
+                <Eye className="h-4 w-4 text-[#1F8286]" aria-hidden="true" />
+                <span>Aperçu de l’interface (données de démonstration)</span>
+              </button>
+              <p className="mt-2 text-center text-[11px] leading-relaxed text-[#66798C]">
+                Consultation en lecture seule avec des commandes fictives. Les vraies commandes
+                restent protégées derrière la connexion administrateur.
+              </p>
+            </div>
           </div>
         </main>
       </div>
@@ -741,7 +931,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
   }
 
   // Signed in but NOT a verified admin
-  if (!isAdmin) {
+  if (user && !isAdmin && !previewMode) {
     const emailMatchesAdmin = (ADMIN_EMAILS as readonly string[]).includes(
       (user.email || '').trim().toLowerCase()
     );
@@ -805,6 +995,21 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                 <span>Changer de compte</span>
               </button>
             </div>
+
+            <div className="mt-5 border-t border-[#EBF1F5] pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveOrder(null);
+                  resetFilters();
+                  setPreviewMode(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#3BB0B5]/50 bg-[#F2FBFB] px-4 py-2 text-xs font-semibold text-[#082A4E] hover:border-[#1F8286] hover:bg-[#E4F6F6] transition-colors cursor-pointer"
+              >
+                <Eye className="h-3.5 w-3.5 text-[#1F8286]" aria-hidden="true" />
+                <span>Aperçu de l’interface (données de démonstration)</span>
+              </button>
+            </div>
           </div>
         </main>
       </div>
@@ -832,15 +1037,45 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
           </div>
         </div>
 
+        {/* Demo Preview Banner */}
+        {isDemoMode && (
+          <div
+            role="status"
+            className="mt-5 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/95 px-4 py-3.5 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-3">
+              <Eye className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Mode aperçu — Données fictives de démonstration</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-amber-900">
+                  Vous explorez l’interface en lecture seule sans authentification. Connectez-vous
+                  avec le compte administrateur vérifié pour consulter les vraies commandes.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveOrder(null);
+                setPreviewMode(false);
+              }}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md bg-[#082A4E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0F3B69] transition-colors cursor-pointer"
+            >
+              <Lock className="h-3.5 w-3.5 text-[#5CD0D5]" aria-hidden="true" />
+              <span>Se connecter en admin</span>
+            </button>
+          </div>
+        )}
+
         {/* KPI Strip */}
         <div className="mt-6 grid grid-cols-2 divide-y divide-[#DCE5EC] overflow-hidden rounded-xl border border-[#DCE5EC] bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <div className="px-5 py-4">
             <p className="text-xs font-medium text-[#66798C]">Commandes affichées</p>
             <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#082A4E]">
               {kpis.count}
-              {kpis.count !== orders.length && (
+              {kpis.count !== activeOrders.length && (
                 <span className="ml-1.5 text-xs font-normal text-[#66798C]">
-                  / {orders.length}
+                  / {activeOrders.length}
                 </span>
               )}
             </p>
@@ -867,7 +1102,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
         </div>
 
         {/* Permission / Fetch Error Banner */}
-        {fetchError && (
+        {!isDemoMode && fetchError && (
           <div
             role="alert"
             className="mt-5 flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between"
@@ -1102,7 +1337,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
 
         {/* Orders Listing */}
         <section className="mt-6 overflow-hidden rounded-xl border border-[#DCE5EC] bg-white">
-          {loading ? (
+          {!isDemoMode && loading ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <Loader2 className="h-6 w-6 animate-spin text-[#1F8286]" aria-hidden="true" />
               <p className="mt-3 text-sm text-[#4A5D70]">Chargement de toutes les commandes…</p>
@@ -1110,12 +1345,12 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
           ) : filteredOrders.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <p className="font-display text-base font-bold text-[#082A4E]">
-                {orders.length === 0
+                {activeOrders.length === 0
                   ? 'Aucune commande enregistrée pour le moment.'
                   : 'Aucune commande ne correspond à vos filtres.'}
               </p>
               <p className="mt-1 text-sm text-[#66798C]">
-                {orders.length === 0
+                {activeOrders.length === 0
                   ? 'Les commandes transmises par les praticiens connectés apparaîtront automatiquement ici.'
                   : 'Modifiez la période de réception, le dentiste ou la recherche pour afficher plus de résultats.'}
               </p>
@@ -1151,7 +1386,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                   <tbody className="divide-y divide-[#EBF1F5]">
                     {filteredOrders.map((ord) => {
                       const d = new Date(ord.createdAtMs);
-                      const docProfile = ord.ownerId ? doctorProfiles[ord.ownerId] : undefined;
+                      const docProfile = ord.ownerId ? activeDoctorProfiles[ord.ownerId] : undefined;
                       const clinic = ord.clinicName || docProfile?.clinicName;
                       return (
                         <tr
@@ -1257,7 +1492,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
               <ul className="divide-y divide-[#EBF1F5] lg:hidden">
                 {filteredOrders.map((ord) => {
                   const d = new Date(ord.createdAtMs);
-                  const docProfile = ord.ownerId ? doctorProfiles[ord.ownerId] : undefined;
+                  const docProfile = ord.ownerId ? activeDoctorProfiles[ord.ownerId] : undefined;
                   const clinic = ord.clinicName || docProfile?.clinicName;
                   return (
                     <li
@@ -1325,7 +1560,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
           )}
 
           {/* Pagination Footer */}
-          {hasMore && !loading && (
+          {!isDemoMode && hasMore && !loading && (
             <div className="border-t border-[#DCE5EC] bg-[#F4F7F9] px-4 py-3 text-center">
               <button
                 type="button"
@@ -1341,12 +1576,13 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
         </section>
 
         {/* Note on CSV export & count */}
-        {!loading && orders.length > 0 && (
+        {(isDemoMode || !loading) && activeOrders.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#66798C]">
             <p>
               {filteredOrders.length} commande{filteredOrders.length > 1 ? 's' : ''} affichée
-              {filteredOrders.length > 1 ? 's' : ''} sur {orders.length} chargée
-              {orders.length > 1 ? 's' : ''}.
+              {filteredOrders.length > 1 ? 's' : ''} sur {activeOrders.length} chargée
+              {activeOrders.length > 1 ? 's' : ''}.
+              {isDemoMode ? ' (Jeu de données fictives de démonstration.)' : ''}
             </p>
             <button
               type="button"
@@ -1418,7 +1654,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
               <div className="space-y-4 md:col-span-5">
                 {(() => {
                   const docProfile = activeOrder.ownerId
-                    ? doctorProfiles[activeOrder.ownerId]
+                    ? activeDoctorProfiles[activeOrder.ownerId]
                     : undefined;
                   return (
                     <div className="rounded-lg border border-[#DCE5EC] bg-white p-4">

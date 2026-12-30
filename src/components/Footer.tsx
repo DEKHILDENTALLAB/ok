@@ -7,12 +7,20 @@ interface FooterProps {
 
 export function Footer({ onOpenAdmin }: FooterProps) {
   return (
-    <footer className="border-t border-white/10 bg-[#051B31] text-white">
-      <Reveal y={14} className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
+    <footer className="relative overflow-hidden border-t border-white/10 bg-gradient-to-b from-[#061F39] via-[#04162A] to-[#020D1A] text-white">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#3BB0B5]/55 to-transparent"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#3BB0B5]/10 blur-[100px]"
+      />
+      <Reveal y={14} className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-10 md:flex-row md:items-start">
           <div>
             <div className="inline-flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white p-1">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white p-1.5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.45)] ring-1 ring-white/20">
                 <img
                   src={LAB_INFO.logoUrl}
                   alt=""

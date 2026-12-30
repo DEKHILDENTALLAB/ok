@@ -196,10 +196,16 @@ export function Hero({ onRequestDiscoveryOffer }: HeroProps) {
             </AnimatePresence>
 
             {/* Directional scrim keeping text crisp on the left and photos vivid on the right */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#041426]/95 via-[#051B31]/74 via-[46%] to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#041426]/90 via-transparent via-[34%] to-[#041426]/28" />
-            {/* Subtle teal ambient glow on the far left negative space */}
-            <div className="absolute -left-24 top-1/4 h-72 w-72 rounded-full bg-[#3BB0B5]/18 blur-3xl" />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#030F1F]/97 via-[#051B31]/76 via-[48%] to-[#041426]/12" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#030F1F]/95 via-transparent via-[38%] to-[#041426]/32" />
+            {/* Subtle architectural precision grid masked on left side */}
+            <div
+              className="absolute inset-0 ddl-grid-dark opacity-55 [mask-image:radial-gradient(ellipse_75%_85%_at_18%_48%,black_25%,transparent_80%)]"
+              aria-hidden="true"
+            />
+            {/* Dual ambient studio glow orbs */}
+            <div className="absolute -left-24 top-1/4 h-80 w-80 rounded-full bg-[#3BB0B5]/22 blur-[100px]" />
+            <div className="absolute bottom-8 left-1/3 h-64 w-64 rounded-full bg-[#E5C17B]/10 blur-[100px]" />
           </motion.div>
 
           {/* Main editorial content anchored left + sleek slide caption rail at bottom-right */}
@@ -256,7 +262,7 @@ export function Hero({ onRequestDiscoveryOffer }: HeroProps) {
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.97 }}
                   transition={{ duration: 0.18, ease: PRECISION_EASE }}
-                  className="group inline-flex items-center gap-2 rounded-md bg-[#3BB0B5] px-6 py-3 text-sm font-semibold text-[#041426] shadow-[0_10px_28px_-12px_rgba(59,176,181,0.75)] hover:bg-[#5CD0D5] transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5CD0D5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#041426]"
+                  className="group inline-flex items-center gap-2 rounded-lg bg-gradient-to-b from-[#52C6CB] to-[#34A4A9] px-6 py-3.5 text-sm font-bold text-[#041426] shadow-[0_14px_34px_-12px_rgba(59,176,181,0.85),inset_0_1px_0_rgba(255,255,255,0.45)] hover:from-[#67D5DA] hover:to-[#3BB0B5] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5CD0D5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#041426]"
                 >
                   <span>Consulter les tarifs</span>
                   <ArrowDownRight
@@ -271,7 +277,7 @@ export function Hero({ onRequestDiscoveryOffer }: HeroProps) {
                   whileTap={{ scale: 0.97 }}
                   transition={{ duration: 0.18, ease: PRECISION_EASE }}
                   onClick={onRequestDiscoveryOffer}
-                  className="group inline-flex items-center gap-2 rounded-md bg-gradient-to-r from-[#E5C17B] to-[#D4A95A] px-5 py-3 text-sm font-bold text-[#041426] shadow-[0_10px_28px_-12px_rgba(229,193,123,0.7)] hover:from-[#F2D596] hover:to-[#E5C17B] transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C17B] focus-visible:ring-offset-2 focus-visible:ring-offset-[#041426]"
+                  className="group inline-flex items-center gap-2 rounded-lg bg-gradient-to-b from-[#F4D89D] to-[#D4A95A] px-5 py-3.5 text-sm font-bold text-[#041426] shadow-[0_14px_34px_-12px_rgba(229,193,123,0.75),inset_0_1px_0_rgba(255,255,255,0.5)] hover:from-[#F9E3B5] hover:to-[#DFB66A] transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C17B] focus-visible:ring-offset-2 focus-visible:ring-offset-[#041426]"
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
                   <span>1re commande −50 %</span>
@@ -284,7 +290,7 @@ export function Hero({ onRequestDiscoveryOffer }: HeroProps) {
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.97 }}
                   transition={{ duration: 0.18, ease: PRECISION_EASE }}
-                  className="inline-flex items-center gap-2 rounded-md border border-white/25 bg-[#041426]/35 px-4 py-3 text-sm font-medium text-white backdrop-blur-sm hover:border-white/50 hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5CD0D5]"
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/[0.06] px-4 py-3.5 text-sm font-medium text-white backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:border-white/50 hover:bg-white/[0.12] transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5CD0D5]"
                 >
                   <Download className="h-4 w-4 text-[#5CD0D5]" aria-hidden="true" />
                   <span>Tarifs PDF</span>
@@ -385,32 +391,36 @@ export function Hero({ onRequestDiscoveryOffer }: HeroProps) {
           </motion.div>
 
           {/* Bottom anchored key figures bar on the dark hero */}
-          <div className="relative z-10 border-t border-white/12 bg-[#041426]/65 backdrop-blur-md">
+          <div className="relative z-10 border-t border-white/15 bg-[#031020]/72 backdrop-blur-xl">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#5CD0D5]/45 to-transparent"
+            />
             <div className="mx-auto grid max-w-6xl grid-cols-2 divide-y divide-white/10 px-4 sm:grid-cols-4 sm:divide-x sm:divide-y-0 sm:px-6 lg:px-8">
-              <div className="py-4 pr-4 transition-colors hover:bg-white/[0.03] sm:py-5 sm:px-5 first:sm:pl-0">
-                <p className="font-mono text-2xl font-bold tabular-nums text-white">
+              <div className="py-5 pr-4 transition-colors duration-200 hover:bg-white/[0.04] sm:py-6 sm:px-6 first:sm:pl-0">
+                <p className="font-mono text-2xl font-bold tabular-nums text-white sm:text-[26px]">
                   <AnimatedCounter to={PRICE_ITEMS.length} durationMs={900} />
                 </p>
-                <p className="mt-0.5 text-xs text-[#9EB5C7]">Prestations tarifées</p>
+                <p className="mt-0.5 text-xs text-[#A5BACB]">Prestations tarifées</p>
               </div>
-              <div className="py-4 pl-4 transition-colors hover:bg-white/[0.03] sm:py-5 sm:px-5">
-                <p className="font-mono text-2xl font-bold tabular-nums text-white">
+              <div className="py-5 pl-4 transition-colors duration-200 hover:bg-white/[0.04] sm:py-6 sm:px-6">
+                <p className="font-mono text-2xl font-bold tabular-nums text-white sm:text-[26px]">
                   <AnimatedCounter to={CATEGORIES.length} durationMs={700} />
                 </p>
-                <p className="mt-0.5 text-xs text-[#9EB5C7]">Pôles techniques</p>
+                <p className="mt-0.5 text-xs text-[#A5BACB]">Pôles techniques</p>
               </div>
-              <div className="py-4 pr-4 transition-colors hover:bg-white/[0.03] sm:py-5 sm:px-5">
-                <p className="font-mono text-2xl font-bold tabular-nums text-[#E5C17B]">
+              <div className="py-5 pr-4 transition-colors duration-200 hover:bg-white/[0.04] sm:py-6 sm:px-6">
+                <p className="font-mono text-2xl font-bold tabular-nums text-[#E5C17B] sm:text-[26px]">
                   <AnimatedCounter to={LAB_INFO.foundedYear} from={1970} durationMs={1150} />
                 </p>
-                <p className="mt-0.5 text-xs text-[#9EB5C7]">Fondé à Hammam-Sousse</p>
+                <p className="mt-0.5 text-xs text-[#A5BACB]">Fondé à Hammam-Sousse</p>
               </div>
-              <div className="py-4 pl-4 transition-colors hover:bg-white/[0.03] sm:py-5 sm:px-5 last:sm:pr-0">
+              <div className="py-5 pl-4 transition-colors duration-200 hover:bg-white/[0.04] sm:py-6 sm:px-6 last:sm:pr-0">
                 <a href={LAB_INFO.phones[0].href} className="group block">
-                  <p className="font-mono text-xl font-bold tabular-nums text-[#5CD0D5] group-hover:text-white transition-colors sm:text-2xl">
+                  <p className="font-mono text-xl font-bold tabular-nums text-[#5CD0D5] group-hover:text-white transition-colors sm:text-[26px]">
                     {LAB_INFO.phones[0].display}
                   </p>
-                  <p className="mt-0.5 text-xs text-[#9EB5C7]">Contact direct laboratoire</p>
+                  <p className="mt-0.5 text-xs text-[#A5BACB]">Contact direct laboratoire</p>
                 </a>
               </div>
             </div>
@@ -419,17 +429,28 @@ export function Hero({ onRequestDiscoveryOffer }: HeroProps) {
       </section>
 
       {/* Clean light 4-column values strip */}
-      <section className="border-b border-[#DCE5EC] bg-white py-10">
+      <section className="relative overflow-hidden border-b border-white/60 bg-white/40 py-12 backdrop-blur-md lg:py-14">
         <StaggerGroup
           staggerDelay={0.07}
-          className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8"
+          className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[#DCE5EC]/80 lg:px-8"
         >
           {LAB_VALUES.map((value) => (
-            <StaggerItem key={value.title} className="group">
-              <p className="font-mono text-xs font-semibold tabular-nums text-[#1F8286]">
-                {value.index}
-              </p>
-              <h2 className="mt-1.5 text-base font-bold text-[#082A4E]">{value.title}</h2>
+            <StaggerItem
+              key={value.title}
+              className="group relative rounded-xl p-5 transition-all duration-300 hover:bg-white hover:shadow-[0_14px_34px_-18px_rgba(8,42,78,0.18)] lg:rounded-none lg:px-7 lg:py-4 first:lg:pl-2 last:lg:pr-2 lg:hover:shadow-none lg:hover:bg-transparent"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-mono text-xs font-bold tabular-nums text-[#1F8286]">
+                  {value.index}
+                </p>
+                <span
+                  aria-hidden="true"
+                  className="h-px w-8 origin-right scale-x-50 bg-[#3BB0B5]/50 transition-all duration-300 group-hover:scale-x-100 group-hover:bg-[#E5C17B]"
+                />
+              </div>
+              <h2 className="mt-2.5 text-[16px] font-bold tracking-tight text-[#082A4E] transition-colors group-hover:text-[#1F8286]">
+                {value.title}
+              </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[#4A5D70]">{value.description}</p>
             </StaggerItem>
           ))}

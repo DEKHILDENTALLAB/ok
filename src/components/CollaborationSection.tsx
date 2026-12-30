@@ -11,6 +11,7 @@ import {
   StaggerGroup,
   StaggerItem,
 } from './MotionPrimitives';
+import { SectionBackdrop } from './SectionBackdrop';
 
 interface CollaborationSectionProps {
   onRequestDiscoveryOffer: () => void;
@@ -20,9 +21,10 @@ export function CollaborationSection({ onRequestDiscoveryOffer }: CollaborationS
   return (
     <section
       id="collaboration"
-      className="overflow-x-clip border-b border-[#dce5ec] bg-white py-20 lg:py-24"
+      className="relative border-b border-[#082A4E]/[0.08] bg-transparent py-20 lg:py-24"
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <SectionBackdrop variant="collaboration" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         {/* Header row */}
         <Reveal className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
@@ -46,13 +48,25 @@ export function CollaborationSection({ onRequestDiscoveryOffer }: CollaborationS
           <Reveal
             x={-20}
             y={10}
-            className="relative flex flex-col justify-between overflow-hidden rounded-2xl bg-[#051B31] p-7 text-white shadow-[0_18px_42px_-20px_rgba(4,20,38,0.4)] sm:p-9 lg:col-span-5"
+            className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#06213E] via-[#051B31] to-[#031222] p-7 text-white ddl-shadow-dark sm:p-9 lg:col-span-5"
           >
-            {/* Subtle ambient teal highlight */}
+            {/* Subtle architectural grid & ambient studio glows */}
+            <div
+              className="pointer-events-none absolute inset-0 ddl-grid-dark opacity-45 [mask-image:radial-gradient(circle_at_top_right,black,transparent_75%)]"
+              aria-hidden="true"
+            />
             <motion.div
-              animate={{ opacity: [0.18, 0.34, 0.18], scale: [1, 1.08, 1] }}
+              animate={{ opacity: [0.22, 0.38, 0.22], scale: [1, 1.08, 1] }}
               transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
-              className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-[#3BB0B5]/25 blur-3xl"
+              className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-[#3BB0B5]/28 blur-[80px]"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute -bottom-24 -left-16 h-60 w-60 rounded-full bg-[#E5C17B]/12 blur-[80px]"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#5CD0D5]/55 to-transparent"
               aria-hidden="true"
             />
 
@@ -92,7 +106,7 @@ export function CollaborationSection({ onRequestDiscoveryOffer }: CollaborationS
                 whileTap={{ scale: 0.97 }}
                 transition={{ duration: 0.18, ease: PRECISION_EASE }}
                 onClick={onRequestDiscoveryOffer}
-                className="group inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#3BB0B5] px-5 py-3 text-sm font-semibold text-[#041426] hover:bg-[#5CD0D5] transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5CD0D5]"
+                className="group inline-flex w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-b from-[#52C6CB] to-[#34A4A9] px-5 py-3.5 text-sm font-bold text-[#041426] shadow-[0_12px_28px_-10px_rgba(59,176,181,0.7),inset_0_1px_0_rgba(255,255,255,0.42)] hover:from-[#67D5DA] hover:to-[#3BB0B5] transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5CD0D5]"
               >
                 <span>Démarrer une collaboration</span>
                 <ArrowRight
@@ -135,14 +149,17 @@ export function CollaborationSection({ onRequestDiscoveryOffer }: CollaborationS
               </Reveal>
               <StaggerGroup
                 staggerDelay={0.07}
-                className="mt-5 grid grid-cols-1 gap-x-8 gap-y-6 border-t border-[#dce5ec] pt-6 sm:grid-cols-2"
+                className="mt-5 grid grid-cols-1 gap-4 border-t border-[#dce5ec] pt-6 sm:grid-cols-2"
               >
                 {COLLABORATION_ADVANTAGES.map((adv) => (
-                  <StaggerItem key={adv.index}>
-                    <p className="font-mono text-xs font-medium tabular-nums text-[#1f8286]">
+                  <StaggerItem
+                    key={adv.index}
+                    className="group rounded-xl border border-[#dce5ec]/80 bg-white/85 p-4 transition-all duration-250 hover:border-[#3BB0B5]/55 hover:bg-white hover:shadow-[0_12px_26px_-16px_rgba(8,42,78,0.2)]"
+                  >
+                    <p className="font-mono text-xs font-bold tabular-nums text-[#1f8286]">
                       {adv.index}
                     </p>
-                    <h4 className="mt-1.5 text-[15px] font-semibold text-[#082a4e]">
+                    <h4 className="mt-1.5 text-[15px] font-bold text-[#082a4e] transition-colors group-hover:text-[#1f8286]">
                       {adv.title}
                     </h4>
                     <p className="mt-1.5 text-sm leading-relaxed text-[#4a5d70]">
@@ -156,16 +173,16 @@ export function CollaborationSection({ onRequestDiscoveryOffer }: CollaborationS
             {/* Scope summary mirroring the commercial proposal */}
             <Reveal
               delay={0.14}
-              className="rounded-xl border border-[#dce5ec] bg-[#f4f7f9] p-6 sm:p-7"
+              className="rounded-2xl border border-[#dce5ec] bg-white p-6 ddl-shadow-studio sm:p-7"
             >
               <h3 className="text-base font-bold text-[#082a4e]">
                 Ce que nous proposons à votre cabinet
               </h3>
-              <dl className="mt-4 divide-y divide-[#dce5ec]">
+              <dl className="mt-4 divide-y divide-[#ebf1f5]">
                 {COLLABORATION_SCOPE.map((row) => (
                   <div
                     key={row.title}
-                    className="grid grid-cols-1 gap-1 py-3 transition-colors hover:bg-white/60 -mx-2 px-2 rounded sm:grid-cols-12 sm:gap-4"
+                    className="grid grid-cols-1 gap-1 py-3.5 transition-colors hover:bg-[#F4F7F9]/80 -mx-3 px-3 rounded-lg sm:grid-cols-12 sm:gap-4"
                   >
                     <dt className="text-sm font-semibold text-[#082a4e] sm:col-span-5">
                       {row.title}
