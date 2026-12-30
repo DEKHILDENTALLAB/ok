@@ -6,6 +6,20 @@ import nodemailer from 'nodemailer';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  buildOrderSlipEmailHtml,
+  formatFrenchDate,
+  formatIsoDateToFrench,
+  generateOrderNumber,
+  isDeliveryDateBeforeOrderDate,
+  type OrderSlipData,
+  type OrderSlipRestoration,
+} from './src/utils/orderSlip.ts';
+import {
+  computeBridgeGroups,
+  formatBridgeSpan,
+  pruneBridgeLinks,
+} from './src/utils/dentalSelection.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -30,15 +44,6 @@ const REQUEST_TYPE_LABELS: Record<string, string> = {
 };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
 
 function sanitizeHeaderValue(value: string, maxLen = 140): string {
   return value.replace(/[\r\n\0]+/g, ' ').trim().slice(0, maxLen);
@@ -252,6 +257,41 @@ function parseTeeth(raw: unknown): string[] {
   }
 }
 
+function parseBridgeLinks(raw: unknown, selectedTeeth: string[]): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const safe = parsed
+      .filter((item): item is string => typeof item === 'string' && /^\d{2}-\d{2}$/.test(item))
+      .slice(0, 32);
+    return pruneBridgeLinks(safe, selectedTeeth);
+  } catch {
+    return [];
+  }
+}
+
+function parseRestorations(raw: unknown): OrderSlipRestoration[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const safe: OrderSlipRestoration[] = [];
+    for (const entry of parsed.slice(0, 32)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const obj = entry as Record<string, unknown>;
+      const tooth = typeof obj.tooth === 'string' && /^\d{2}$/.test(obj.tooth) ? obj.tooth : '';
+      const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 140) : '';
+      if (tooth && name) {
+        safe.push({ tooth, name });
+      }
+    }
+    return safe;
+  } catch {
+    return [];
+  }
+}
+
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
@@ -332,7 +372,25 @@ async function startServer() {
             ? body.estimateTotalFormatted.trim().slice(0, 32)
             : '';
 
+        const now = new Date();
+        const orderNumberRaw =
+          typeof body.orderNumber === 'string' ? body.orderNumber.trim().slice(0, 32) : '';
+        const orderNumber = /^DDL-[A-Z0-9-]{6,20}$/i.test(orderNumberRaw)
+          ? orderNumberRaw.toUpperCase()
+          : generateOrderNumber(now);
+        const orderDateRaw =
+          typeof body.orderDate === 'string' ? body.orderDate.trim().slice(0, 20) : '';
+        const orderDate = /^\d{2}\/\d{2}\/\d{4}$/.test(orderDateRaw)
+          ? orderDateRaw
+          : formatFrenchDate(now);
+        const deliveryDate = formatIsoDateToFrench(
+          typeof body.deliveryDate === 'string' ? body.deliveryDate.slice(0, 20) : ''
+        );
+        const rawNotes = typeof body.rawNotes === 'string' ? body.rawNotes.trim().slice(0, 4000) : '';
+
         const teeth = parseTeeth(body.selectedTeeth);
+        const bridgeLinks = parseBridgeLinks(body.bridgeLinks, teeth);
+        const restorations = parseRestorations(body.restorations);
         const estimateItems = parseEstimateItems(body.estimateItems);
 
         if (fullName.length < 2) {
@@ -345,6 +403,13 @@ async function startServer() {
         }
         if (email && !EMAIL_REGEX.test(email)) {
           res.status(400).json({ sent: false, error: 'Adresse e-mail invalide.' });
+          return;
+        }
+        if (deliveryDate && isDeliveryDateBeforeOrderDate(deliveryDate, now)) {
+          res.status(400).json({
+            sent: false,
+            error: 'La date de livraison ne peut pas être antérieure à la date du jour.',
+          });
           return;
         }
 
@@ -390,16 +455,25 @@ async function startServer() {
         }
 
         const subject = sanitizeHeaderValue(
-          `[Dekhil Dental Lab] ${requestTypeLabel} — ${fullName}${patientName ? ` (${patientName})` : ''}`
+          `[Dekhil Dental Lab] ${orderNumber} — ${requestTypeLabel} — ${fullName}${patientName ? ` (${patientName})` : ''}`
         );
 
         const textLines: string[] = [
           `Nouvelle commande — Dekhil Dental Lab`,
+          `Numéro de commande : ${orderNumber}`,
+          `Date : ${orderDate}`,
+          deliveryDate ? `Date de livraison estimée : ${deliveryDate}` : '',
           `Objet : ${requestTypeLabel}`,
           `Praticien : ${fullName}`,
           clinicName ? `Cabinet : ${clinicName}` : '',
           patientName ? `Patient : ${patientName}` : '',
           teeth.length > 0 ? `Dents concernées (FDI) : ${teeth.join(', ')} (${teeth.length})` : '',
+          (() => {
+            const groups = computeBridgeGroups(teeth, bridgeLinks);
+            return groups.length > 0
+              ? `Bridges : ${groups.map((g) => `${formatBridgeSpan(g)} (${g.length} éléments)`).join(' · ')}`
+              : '';
+          })(),
           shadeCode ? `Teinte VITA Lumin Vacuum : ${shadeCode}` : '',
           `Téléphone : ${phone}`,
           email ? `E-mail : ${email}` : '',
@@ -442,114 +516,39 @@ async function startServer() {
 
         const textBody = textLines.filter((line, i, arr) => !(line === '' && arr[i - 1] === '')).join('\n');
 
-        const detailRows: Array<[string, string]> = [
-          ['Objet', requestTypeLabel],
-          ['Praticien', fullName],
-        ];
-        if (clinicName) detailRows.push(['Cabinet / Clinique', clinicName]);
-        if (patientName) detailRows.push(['Patient', patientName]);
-        if (teeth.length > 0) {
-          detailRows.push(['Dents concernées (FDI)', `${teeth.join(', ')} (${teeth.length})`]);
-        }
-        if (shadeCode) detailRows.push(['Teinte VITA Lumin Vacuum', shadeCode]);
-        detailRows.push(['Téléphone', phone]);
-        if (email) detailRows.push(['E-mail', email]);
+        const slipData: OrderSlipData = {
+          orderNumber,
+          orderDate,
+          deliveryDate: deliveryDate || undefined,
+          requestTypeLabel,
+          doctorName: fullName,
+          clinicName: clinicName || undefined,
+          phone,
+          email: email || undefined,
+          patientName: patientName || undefined,
+          shadeCode: shadeCode || undefined,
+          selectedTeeth: teeth,
+          bridgeLinks: bridgeLinks.length > 0 ? bridgeLinks : undefined,
+          restorations,
+          estimateItems: estimateItems.length > 0 ? estimateItems : undefined,
+          estimateTotalFormatted: estimateTotalFormatted || undefined,
+          attachments:
+            allFiles.length > 0
+              ? allFiles.map((f) => ({
+                  filename: f.filename,
+                  sizeLabel: formatBytes(f.size),
+                  kind: f.kind,
+                }))
+              : undefined,
+          notes: rawNotes || (restorations.length === 0 ? message : '') || undefined,
+        };
 
-        const rowsHtml = detailRows
-          .map(
-            ([label, value]) =>
-              `<tr>
-                <td style="padding:8px 12px;border-bottom:1px solid #e5ecf2;color:#4a5d70;font-weight:600;width:210px;vertical-align:top;">${escapeHtml(label)}</td>
-                <td style="padding:8px 12px;border-bottom:1px solid #e5ecf2;color:#082a4e;">${escapeHtml(value)}</td>
-              </tr>`
-          )
-          .join('');
-
-        const estimateHtml =
-          estimateItems.length > 0
-            ? `<div style="margin-top:20px;">
-                <h3 style="margin:0 0 8px;font-size:15px;color:#082a4e;">Estimation de devis</h3>
-                <table style="width:100%;border-collapse:collapse;border:1px solid #dce5ec;font-size:13px;">
-                  <thead>
-                    <tr style="background:#082a4e;color:#ffffff;">
-                      <th style="text-align:left;padding:8px 10px;">Prestation</th>
-                      <th style="text-align:center;padding:8px 10px;">Qté</th>
-                      <th style="text-align:right;padding:8px 10px;">Montant</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${estimateItems
-                      .map(
-                        (item) => `<tr>
-                          <td style="padding:7px 10px;border-bottom:1px solid #ebf1f5;color:#152536;">${escapeHtml(item.name)}</td>
-                          <td style="padding:7px 10px;border-bottom:1px solid #ebf1f5;text-align:center;font-family:monospace;">${item.quantity}</td>
-                          <td style="padding:7px 10px;border-bottom:1px solid #ebf1f5;text-align:right;font-family:monospace;color:#1f8286;font-weight:600;">${escapeHtml(item.subtotalFormatted)} DT</td>
-                        </tr>`
-                      )
-                      .join('')}
-                  </tbody>
-                </table>
-                ${
-                  estimateTotalFormatted
-                    ? `<p style="margin:8px 0 0;text-align:right;font-size:15px;color:#082a4e;"><strong>Total indicatif : ${escapeHtml(estimateTotalFormatted)} DT</strong></p>`
-                    : ''
-                }
-              </div>`
-            : '';
-
-        const renderFileSection = (heading: string, items: typeof allFiles) =>
-          items.length > 0
-            ? `<div style="margin-top:12px;">
-                <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#1f8286;">${escapeHtml(heading)} (${items.length})</p>
-                <ul style="margin:0;padding-left:18px;font-size:13px;color:#4a5d70;">
-                  ${items
-                    .map(
-                      (f) =>
-                        `<li style="margin-bottom:4px;">${escapeHtml(f.filename)} (${formatBytes(f.size)})</li>`
-                    )
-                    .join('')}
-                </ul>
-              </div>`
-            : '';
-
-        const filesHtml =
-          allFiles.length > 0
-            ? `<div style="margin-top:20px;">
-                <h3 style="margin:0 0 4px;font-size:15px;color:#082a4e;">Pièces jointes incluses dans cet e-mail (${allFiles.length})</h3>
-                ${renderFileSection('Fichiers d’empreinte numérique (STL)', preparedStlFiles)}
-                ${renderFileSection('Photos de teinte', preparedShadePhotos)}
-              </div>`
-            : '';
-
-        const messageHtml = message
-          ? `<div style="margin-top:20px;padding:12px 14px;background:#f4f7f9;border:1px solid #dce5ec;border-radius:6px;">
-              <h3 style="margin:0 0 6px;font-size:14px;color:#082a4e;">Précisions cliniques / message</h3>
-              <p style="margin:0;font-size:14px;line-height:1.5;color:#152536;white-space:pre-line;">${escapeHtml(message)}</p>
-            </div>`
-          : '';
-
-        const htmlBody = `<!doctype html>
-<html lang="fr">
-  <body style="margin:0;padding:20px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;">
-    <div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #dce5ec;border-radius:10px;overflow:hidden;">
-      <div style="background:#082a4e;padding:20px 24px;color:#ffffff;">
-        <h1 style="margin:0;font-size:19px;">Dekhil Dental Lab</h1>
-        <p style="margin:4px 0 0;font-size:13px;color:#5cd0d5;">Nouvelle fiche de commande reçue depuis le site web</p>
-      </div>
-      <div style="padding:20px 24px;">
-        <table style="width:100%;border-collapse:collapse;font-size:14px;">
-          ${rowsHtml}
-        </table>
-        ${estimateHtml}
-        ${filesHtml}
-        ${messageHtml}
-      </div>
-      <div style="padding:14px 24px;background:#f4f7f9;border-top:1px solid #dce5ec;font-size:12px;color:#66798c;">
-        Dekhil Dental Lab · 2 Rue Amman – Hammam-Sousse, 4011 Sousse · 52 045 055
-      </div>
-    </div>
-  </body>
-</html>`;
+        const logoPath = path.resolve(__dirname, 'public/assets/aistudio/logo_92eeb121.png');
+        const hasLogoFile = fs.existsSync(logoPath);
+        const useInlineLogo = emailConfig.provider === 'smtp' && hasLogoFile;
+        const htmlBody = buildOrderSlipEmailHtml(slipData, {
+          logoCid: useInlineLogo ? 'dekhil-logo' : undefined,
+        });
 
         if (emailConfig.provider === 'resend') {
           const resendPayload: Record<string, unknown> = {
@@ -624,6 +623,26 @@ async function startServer() {
           socketTimeout: 15000,
         });
 
+        const smtpAttachments: Array<{
+          filename: string;
+          content?: Buffer;
+          path?: string;
+          contentType?: string;
+          cid?: string;
+        }> = allFiles.map((f) => ({
+          filename: f.filename,
+          content: f.buffer,
+          contentType: f.contentType,
+        }));
+        if (useInlineLogo) {
+          smtpAttachments.push({
+            filename: 'dekhil-logo.png',
+            path: logoPath,
+            contentType: 'image/png',
+            cid: 'dekhil-logo',
+          });
+        }
+
         await transporter.sendMail({
           from: `"Dekhil Dental Lab Site" <${emailConfig.user}>`,
           to: emailConfig.labEmail,
@@ -631,11 +650,7 @@ async function startServer() {
           subject,
           text: textBody,
           html: htmlBody,
-          attachments: allFiles.map((f) => ({
-            filename: f.filename,
-            content: f.buffer,
-            contentType: f.contentType,
-          })),
+          attachments: smtpAttachments,
         });
 
         res.json({

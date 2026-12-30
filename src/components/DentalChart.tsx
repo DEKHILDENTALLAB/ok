@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -30,6 +30,15 @@ import {
   type PriceItem,
 } from '../data/catalog';
 import { PRECISION_EASE } from './MotionPrimitives';
+import {
+  computeBridgeGroups,
+  formatBridgeSpan,
+  getAdjacentSelectedPairs,
+  pruneBridgeLinks,
+  resolveToothClick,
+  toggleBridgeLink,
+  type AdjacentToothPair,
+} from '../utils/dentalSelection';
 
 type DentitionMode = 'adulte' | 'temporaire';
 type ToothShape = 'incisor-central' | 'incisor-lateral' | 'canine' | 'premolar' | 'molar-upper' | 'molar-lower';
@@ -497,6 +506,8 @@ interface DentalChartProps {
   onChange: (teeth: string[]) => void;
   toothRestorations?: Record<string, string>;
   onToothRestorationsChange?: (next: Record<string, string>) => void;
+  bridgeLinks?: string[];
+  onBridgeLinksChange?: (next: string[]) => void;
 }
 
 export function DentalChart({
@@ -504,13 +515,21 @@ export function DentalChart({
   onChange,
   toothRestorations,
   onToothRestorationsChange,
+  bridgeLinks,
+  onBridgeLinksChange,
 }: DentalChartProps) {
   const [mode, setMode] = useState<DentitionMode>('adulte');
   const [hoveredTooth, setHoveredTooth] = useState<ArchTooth | null>(null);
+  const [hoveredBridgePair, setHoveredBridgePair] = useState<AdjacentToothPair | null>(null);
   const [internalRestorations, setInternalRestorations] = useState<Record<string, string>>({});
+  const [internalBridgeLinks, setInternalBridgeLinks] = useState<string[]>([]);
   const [activeTooth, setActiveTooth] = useState<string | null>(null);
   const [activeCategoryId, setActiveCategoryId] = useState<CategoryId>('zircone-vitro');
   const [appliedAllNotice, setAppliedAllNotice] = useState(false);
+  const [ctrlPressed, setCtrlPressed] = useState(false);
+  const [lastAssignedWorkId, setLastAssignedWorkId] = useState<string | null>(null);
+  const [ctrlCopyNotice, setCtrlCopyNotice] = useState<string | null>(null);
+  const ctrlNoticeTimerRef = useRef<number | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const markImageBroken = (id: string) => {
@@ -526,6 +545,24 @@ export function DentalChart({
     }
   };
 
+  const activeBridgeLinks = useMemo(
+    () => pruneBridgeLinks(bridgeLinks ?? internalBridgeLinks, selectedTeeth),
+    [bridgeLinks, internalBridgeLinks, selectedTeeth]
+  );
+
+  const updateBridgeLinks = (next: string[]) => {
+    const cleaned = pruneBridgeLinks(next, selectedTeeth);
+    if (onBridgeLinksChange) {
+      onBridgeLinksChange(cleaned);
+    } else {
+      setInternalBridgeLinks(cleaned);
+    }
+  };
+
+  const handleToggleBridge = (a: string, b: string) => {
+    updateBridgeLinks(toggleBridgeLink(activeBridgeLinks, a, b));
+  };
+
   const upperTeeth = mode === 'adulte' ? ADULT_UPPER : CHILD_UPPER;
   const lowerTeeth = mode === 'adulte' ? ADULT_LOWER : CHILD_LOWER;
 
@@ -533,6 +570,37 @@ export function DentalChart({
   const lowerNumbers = lowerTeeth.map((t) => t.number);
 
   const sortedSelection = useMemo(() => sortTeeth(selectedTeeth), [selectedTeeth]);
+
+  const adjacentPairs = useMemo(
+    () => getAdjacentSelectedPairs(selectedTeeth, mode),
+    [selectedTeeth, mode]
+  );
+
+  const bridgeLinkSet = useMemo(() => new Set(activeBridgeLinks), [activeBridgeLinks]);
+
+  const bridgeGroups = useMemo(
+    () => computeBridgeGroups(selectedTeeth, activeBridgeLinks),
+    [selectedTeeth, activeBridgeLinks]
+  );
+
+  const bridgeSpanByTooth = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const group of bridgeGroups) {
+      for (const toothNum of group) {
+        map.set(toothNum, group);
+      }
+    }
+    return map;
+  }, [bridgeGroups]);
+
+  const teethWithAdjacentSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const pair of getAdjacentSelectedPairs(selectedTeeth)) {
+      set.add(pair.a);
+      set.add(pair.b);
+    }
+    return set;
+  }, [selectedTeeth]);
 
   // Keep activeTooth valid if external selectedTeeth shrinks
   useEffect(() => {
@@ -552,6 +620,42 @@ export function DentalChart({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeTooth]);
+
+  // Track Control key state so holding Ctrl copies designations onto other clicked teeth
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Control' || event.key === 'Meta') {
+        setCtrlPressed(true);
+      }
+    };
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Control' || event.key === 'Meta') {
+        setCtrlPressed(false);
+      }
+    };
+    const handleWindowBlur = () => {
+      setCtrlPressed(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+      if (ctrlNoticeTimerRef.current !== null) {
+        window.clearTimeout(ctrlNoticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Clear remembered designation when the chart is reset externally (e.g., new order)
+  useEffect(() => {
+    if (selectedTeeth.length === 0 && Object.keys(restorations).length === 0 && lastAssignedWorkId) {
+      setLastAssignedWorkId(null);
+      setCtrlCopyNotice(null);
+    }
+  }, [selectedTeeth.length, restorations, lastAssignedWorkId]);
 
   const activeCategoryItems = useMemo(() => {
     const priced = PRICE_ITEMS.filter((item) => item.categoryId === activeCategoryId).map(
@@ -578,22 +682,81 @@ export function DentalChart({
   };
 
   const removeTooth = (num: string) => {
-    onChange(selectedTeeth.filter((t) => t !== num));
+    const remaining = selectedTeeth.filter((t) => t !== num);
+    onChange(remaining);
     if (restorations[num]) {
       const nextRestorations = { ...restorations };
       delete nextRestorations[num];
       updateRestorations(nextRestorations);
+    }
+    const prunedLinks = pruneBridgeLinks(activeBridgeLinks, remaining);
+    if (prunedLinks.length !== activeBridgeLinks.length) {
+      if (onBridgeLinksChange) {
+        onBridgeLinksChange(prunedLinks);
+      } else {
+        setInternalBridgeLinks(prunedLinks);
+      }
     }
     if (activeTooth === num) {
       setActiveTooth(null);
     }
   };
 
-  const toggleTooth = (num: string) => {
-    if (selectedTeeth.includes(num)) {
+  const getSourceWorkIdForCopy = (): string | undefined => {
+    if (activeTooth && restorations[activeTooth] && getWorkById(restorations[activeTooth])) {
+      return restorations[activeTooth];
+    }
+    if (lastAssignedWorkId && getWorkById(lastAssignedWorkId)) {
+      return lastAssignedWorkId;
+    }
+    for (const toothNum of sortedSelection) {
+      const workId = restorations[toothNum];
+      if (workId && getWorkById(workId)) return workId;
+    }
+    return undefined;
+  };
+
+  const showCtrlCopyNotice = (message: string) => {
+    if (ctrlNoticeTimerRef.current !== null) {
+      window.clearTimeout(ctrlNoticeTimerRef.current);
+    }
+    setCtrlCopyNotice(message);
+    ctrlNoticeTimerRef.current = window.setTimeout(() => {
+      setCtrlCopyNotice(null);
+      ctrlNoticeTimerRef.current = null;
+    }, 2600);
+  };
+
+  const toggleTooth = (num: string, withCtrl = false) => {
+    const sourceWorkId = withCtrl ? getSourceWorkIdForCopy() : undefined;
+    const result = resolveToothClick({
+      selectedTeeth,
+      restorations,
+      activeTooth,
+      clickedTooth: num,
+      ctrlPressed: withCtrl,
+      sourceWorkId,
+      sortTeeth,
+    });
+
+    if (result.copied && result.copiedWorkId) {
+      onChange(result.selectedTeeth);
+      updateRestorations(result.restorations);
+      setActiveTooth(result.activeTooth);
+      setLastAssignedWorkId(result.copiedWorkId);
+      setAppliedAllNotice(false);
+      const copiedItem = getWorkById(result.copiedWorkId);
+      if (copiedItem) {
+        setActiveCategoryId(copiedItem.categoryId);
+        showCtrlCopyNotice(`« ${copiedItem.name} » copiée sur la dent ${num}`);
+      }
+      return;
+    }
+
+    if (result.shouldRemove) {
       removeTooth(num);
     } else {
-      onChange(sortTeeth([...selectedTeeth, num]));
+      onChange(result.selectedTeeth);
       openEditorForTooth(num);
     }
   };
@@ -608,6 +771,14 @@ export function DentalChart({
         if (remaining.includes(k)) nextRestorations[k] = v;
       }
       updateRestorations(nextRestorations);
+      const prunedLinks = pruneBridgeLinks(activeBridgeLinks, remaining);
+      if (prunedLinks.length !== activeBridgeLinks.length) {
+        if (onBridgeLinksChange) {
+          onBridgeLinksChange(prunedLinks);
+        } else {
+          setInternalBridgeLinks(prunedLinks);
+        }
+      }
       if (activeTooth && archNumbers.includes(activeTooth)) {
         setActiveTooth(null);
       }
@@ -620,7 +791,15 @@ export function DentalChart({
   const clearAll = () => {
     onChange([]);
     updateRestorations({});
+    if (onBridgeLinksChange) {
+      onBridgeLinksChange([]);
+    } else {
+      setInternalBridgeLinks([]);
+    }
     setActiveTooth(null);
+    setHoveredBridgePair(null);
+    setLastAssignedWorkId(null);
+    setCtrlCopyNotice(null);
     setAppliedAllNotice(false);
   };
 
@@ -628,6 +807,7 @@ export function DentalChart({
     const nextRestorations = { ...restorations };
     if (itemId) {
       nextRestorations[toothNum] = itemId;
+      setLastAssignedWorkId(itemId);
     } else {
       delete nextRestorations[toothNum];
     }
@@ -644,6 +824,7 @@ export function DentalChart({
       nextRestorations[toothNum] = itemId;
     }
     updateRestorations(nextRestorations);
+    setLastAssignedWorkId(itemId);
     setAppliedAllNotice(true);
     window.setTimeout(() => setAppliedAllNotice(false), 2200);
   };
@@ -681,11 +862,11 @@ export function DentalChart({
           aria-label={`Dent ${tooth.number} — ${tooth.label}${
             assignedItem ? ` (${assignedItem.name})` : ''
           }`}
-          onClick={() => toggleTooth(tooth.number)}
+          onClick={(e) => toggleTooth(tooth.number, e.ctrlKey || e.metaKey || ctrlPressed)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
-              toggleTooth(tooth.number);
+              toggleTooth(tooth.number, e.ctrlKey || e.metaKey || ctrlPressed);
             }
           }}
           onMouseEnter={() => setHoveredTooth(tooth)}
@@ -755,10 +936,12 @@ export function DentalChart({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-semibold text-[#082a4e]">
-            Schéma dentaire interactif (style exocad · FDI)
+            Schéma dentaire interactif
           </p>
           <p className="text-xs text-[#66798c]">
-            Cliquez sur une dent pour choisir la catégorie et la restauration par icônes.
+            Cliquez sur une dent pour choisir la restauration · Maintenez Ctrl et cliquez pour
+            copier la désignation · Cliquez sur le petit cercle entre deux dents adjacentes pour
+            créer un bridge.
           </p>
         </div>
 
@@ -825,7 +1008,25 @@ export function DentalChart({
             <span>Effacer</span>
           </button>
         )}
+        {ctrlPressed && (() => {
+          const copyItem = getWorkById(getSourceWorkIdForCopy());
+          if (!copyItem) return null;
+          return (
+            <span className="ml-auto rounded border border-[#1f8286]/40 bg-[#e6f6f7] px-2 py-0.5 text-[11px] font-medium text-[#082a4e]">
+              Copie Ctrl active : « {copyItem.name} »
+            </span>
+          );
+        })()}
       </div>
+      {ctrlCopyNotice && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-2 rounded-md border border-[#1f8286]/30 bg-[#e6f6f7] px-2.5 py-1.5 text-xs font-medium text-[#082a4e]"
+        >
+          {ctrlCopyNotice}
+        </p>
+      )}
 
       {/* Exocad-style parabolic dental arch SVG */}
       <div className="mt-4 rounded-lg border border-[#dce5ec] bg-white px-2 py-3 sm:px-4">
@@ -921,7 +1122,34 @@ export function DentalChart({
             Mandibule (inf.)
           </text>
 
-          {hoveredTooth ? (
+          {hoveredBridgePair ? (
+            <>
+              <text
+                x="280"
+                y="260"
+                textAnchor="middle"
+                dominantBaseline="central"
+                className="select-none font-mono text-[13px] font-bold tabular-nums"
+                fill="#082a4e"
+              >
+                {bridgeLinkSet.has(hoveredBridgePair.key)
+                  ? `Bridge ${hoveredBridgePair.a} – ${hoveredBridgePair.b}`
+                  : `${hoveredBridgePair.a} – ${hoveredBridgePair.b} (unitaire)`}
+              </text>
+              <text
+                x="280"
+                y="279"
+                textAnchor="middle"
+                dominantBaseline="central"
+                className="select-none text-[10.5px] font-medium"
+                fill="#1f8286"
+              >
+                {bridgeLinkSet.has(hoveredBridgePair.key)
+                  ? 'Cliquer pour séparer (unitaire)'
+                  : 'Cliquer pour créer un bridge'}
+              </text>
+            </>
+          ) : hoveredTooth ? (
             <>
               <text
                 x="280"
@@ -957,13 +1185,141 @@ export function DentalChart({
                 ? 'Sélectionner des dents'
                 : `${sortedSelection.length} ${
                     sortedSelection.length > 1 ? 'dents sélectionnées' : 'dent sélectionnée'
-                  }`}
+                  }${bridgeGroups.length > 0 ? ` · ${bridgeGroups.length} bridge${bridgeGroups.length > 1 ? 's' : ''}` : ''}`}
             </text>
           )}
+
+          {/* Exocad-style bridge connector bars rendered beneath crowns */}
+          {adjacentPairs.map((pair) => {
+            if (!bridgeLinkSet.has(pair.key)) return null;
+            const toothA = TOOTH_BY_NUMBER.get(pair.a);
+            const toothB = TOOTH_BY_NUMBER.get(pair.b);
+            if (!toothA || !toothB) return null;
+            return (
+              <g key={`bridge-bar-${pair.key}`} aria-hidden="true">
+                <line
+                  x1={toothA.x}
+                  y1={toothA.y}
+                  x2={toothB.x}
+                  y2={toothB.y}
+                  stroke="#082a4e"
+                  strokeOpacity="0.22"
+                  strokeWidth="12"
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={toothA.x}
+                  y1={toothA.y}
+                  x2={toothB.x}
+                  y2={toothB.y}
+                  stroke="#1f8286"
+                  strokeWidth="7.5"
+                  strokeLinecap="round"
+                />
+              </g>
+            );
+          })}
 
           {/* Render Upper & Lower arches */}
           {renderArchTeeth(upperTeeth)}
           {renderArchTeeth(lowerTeeth)}
+
+          {/* Interactive interproximal connector circles between adjacent selected teeth */}
+          {adjacentPairs.map((pair) => {
+            const toothA = TOOTH_BY_NUMBER.get(pair.a);
+            const toothB = TOOTH_BY_NUMBER.get(pair.b);
+            if (!toothA || !toothB) return null;
+            const mx = (toothA.x + toothB.x) / 2;
+            const my = (toothA.y + toothB.y) / 2;
+            const angleDeg = (Math.atan2(toothB.y - toothA.y, toothB.x - toothA.x) * 180) / Math.PI;
+            const isConnected = bridgeLinkSet.has(pair.key);
+            const isHovered = hoveredBridgePair?.key === pair.key;
+
+            return (
+              <g
+                key={`bridge-toggle-${pair.key}`}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isConnected}
+                aria-label={
+                  isConnected
+                    ? `Séparer le bridge entre les dents ${pair.a} et ${pair.b} (passer en unitaire)`
+                    : `Relier les dents ${pair.a} et ${pair.b} en bridge`
+                }
+                data-testid={`bridge-connector-${pair.key}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleToggleBridge(pair.a, pair.b);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleToggleBridge(pair.a, pair.b);
+                  }
+                }}
+                onMouseEnter={() => setHoveredBridgePair(pair)}
+                onMouseLeave={() =>
+                  setHoveredBridgePair((cur) => (cur?.key === pair.key ? null : cur))
+                }
+                onFocus={() => setHoveredBridgePair(pair)}
+                onBlur={() =>
+                  setHoveredBridgePair((cur) => (cur?.key === pair.key ? null : cur))
+                }
+                className="cursor-pointer focus:outline-none"
+              >
+                {/* Invisible comfortable hit area */}
+                <circle cx={mx} cy={my} r="10.5" fill="transparent" />
+
+                {/* Subtle outer ring when hovered or connected */}
+                {isHovered && (
+                  <circle
+                    cx={mx}
+                    cy={my}
+                    r="9.2"
+                    fill="rgba(31, 130, 134, 0.16)"
+                    pointerEvents="none"
+                  />
+                )}
+
+                {isConnected ? (
+                  <g pointerEvents="none">
+                    <circle
+                      cx={mx}
+                      cy={my}
+                      r={isHovered ? 6.8 : 6}
+                      fill="#1f8286"
+                      stroke="#ffffff"
+                      strokeWidth="1.6"
+                    />
+                    <line
+                      x1={mx - 2.6}
+                      y1={my}
+                      x2={mx + 2.6}
+                      y2={my}
+                      transform={`rotate(${angleDeg} ${mx} ${my})`}
+                      stroke="#ffffff"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                    />
+                  </g>
+                ) : (
+                  <g pointerEvents="none">
+                    <circle
+                      cx={mx}
+                      cy={my}
+                      r={isHovered ? 6.4 : 5.4}
+                      fill={isHovered ? '#e6f6f7' : '#ffffff'}
+                      stroke="#1f8286"
+                      strokeWidth="1.5"
+                      strokeDasharray="2.2 1.6"
+                    />
+                    <circle cx={mx} cy={my} r="1.4" fill="#1f8286" />
+                  </g>
+                )}
+              </g>
+            );
+          })}
         </svg>
 
         {/* Quiet dynamic legend */}
@@ -976,6 +1332,24 @@ export function DentalChart({
             <span className="inline-block h-2.5 w-2.5 rounded-sm border border-[#051c35] bg-[#082a4e]" aria-hidden="true" />
             À préciser
           </span>
+          {(adjacentPairs.length > 0 || bridgeGroups.length > 0) && (
+            <>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full border border-dashed border-[#1f8286] bg-white"
+                  aria-hidden="true"
+                />
+                Unitaire
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full border border-white bg-[#1f8286] ring-1 ring-[#1f8286]/40"
+                  aria-hidden="true"
+                />
+                Bridge
+              </span>
+            </>
+          )}
           {usedCategoryIds.map((catId) => {
             const cat = CATEGORIES.find((c) => c.id === catId);
             const theme = CATEGORY_THEMES[catId];
@@ -1270,6 +1644,18 @@ export function DentalChart({
                 {sortedSelection.join(', ')}
               </span>
             </p>
+            {bridgeGroups.length > 0 && (
+              <p className="mt-1 text-[#4a5d70]" data-testid="bridge-groups-summary">
+                <span className="font-medium text-[#082a4e]">
+                  Bridge{bridgeGroups.length > 1 ? 's' : ''} :{' '}
+                </span>
+                <span className="font-mono font-semibold tabular-nums text-[#1f8286]">
+                  {bridgeGroups
+                    .map((g) => `${formatBridgeSpan(g)} (${g.length} éléments)`)
+                    .join(' · ')}
+                </span>
+              </p>
+            )}
 
             <ul className="mt-2 divide-y divide-[#e4ecf1] rounded-md border border-[#dce5ec] bg-white">
               {sortedSelection.map((toothNum) => {
@@ -1340,6 +1726,15 @@ export function DentalChart({
                           </span>
                         )}
                       </span>
+                      {bridgeSpanByTooth.has(toothNum) ? (
+                        <span className="shrink-0 font-mono text-[10px] font-semibold text-[#1f8286]">
+                          Bridge {formatBridgeSpan(bridgeSpanByTooth.get(toothNum)!)}
+                        </span>
+                      ) : teethWithAdjacentSet.has(toothNum) ? (
+                        <span className="shrink-0 text-[10px] font-medium text-[#66798c]">
+                          Unitaire
+                        </span>
+                      ) : null}
                     </button>
                     <button
                       type="button"

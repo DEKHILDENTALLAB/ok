@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -36,6 +37,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  logFirestoreError,
 } from '../lib/firebase';
 
 export interface DoctorProfile {
@@ -158,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     'idle' | 'sending' | 'sent' | 'error'
   >('idle');
   const [verificationError, setVerificationError] = useState<string | null>(null);
+  const inFlightProfileSyncRef = useRef<Map<string, Promise<void>>>(new Map());
 
   const loadOrdersForUser = useCallback(async (uid: string) => {
     setLoadingOrders(true);
@@ -250,72 +253,94 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const ensureAndLoadProfile = useCallback(
     async (currentUser: User) => {
-      setLoadingProfile(true);
-      const docPath = `users/${currentUser.uid}`;
-      try {
-        const ref = doc(db, 'users', currentUser.uid);
-        const snap = await getDoc(ref);
+      const existingPromise = inFlightProfileSyncRef.current.get(currentUser.uid);
+      if (existingPromise) {
+        return existingPromise;
+      }
 
-        if (snap.exists()) {
-          const data = snap.data() as Record<string, unknown>;
-          setProfile({
-            uid: currentUser.uid,
-            email: String(data.email || currentUser.email || ''),
-            fullName: String(data.fullName || currentUser.displayName || ''),
-            clinicName: typeof data.clinicName === 'string' ? data.clinicName : '',
-            phone: typeof data.phone === 'string' ? data.phone : '',
-          });
-        } else {
-          let pending: { fullName?: string; clinicName?: string; phone?: string } = {};
-          try {
-            const raw = window.localStorage.getItem(PENDING_SIGNUP_STORAGE);
-            if (raw) {
-              pending = JSON.parse(raw) as typeof pending;
-              window.localStorage.removeItem(PENDING_SIGNUP_STORAGE);
+      const task = (async () => {
+        setLoadingProfile(true);
+        const docPath = `users/${currentUser.uid}`;
+        let operation: OperationType = OperationType.GET;
+        let profileSynced = false;
+        try {
+          const ref = doc(db, 'users', currentUser.uid);
+          const snap = await getDoc(ref);
+
+          if (snap.exists()) {
+            const data = snap.data() as Record<string, unknown>;
+            setProfile({
+              uid: currentUser.uid,
+              email: String(data.email || currentUser.email || '').trim().toLowerCase(),
+              fullName: String(data.fullName || currentUser.displayName || ''),
+              clinicName: typeof data.clinicName === 'string' ? data.clinicName : '',
+              phone: typeof data.phone === 'string' ? data.phone : '',
+            });
+            profileSynced = true;
+          } else {
+            let pending: { fullName?: string; clinicName?: string; phone?: string } = {};
+            try {
+              const raw = window.localStorage.getItem(PENDING_SIGNUP_STORAGE);
+              if (raw) {
+                pending = JSON.parse(raw) as typeof pending;
+                window.localStorage.removeItem(PENDING_SIGNUP_STORAGE);
+              }
+            } catch {
+              // Ignore localStorage parse errors
             }
-          } catch {
-            // Ignore localStorage parse errors
-          }
 
-          const fallbackName = (
-            pending.fullName ||
-            currentUser.displayName ||
-            (currentUser.email ? currentUser.email.split('@')[0] : 'Praticien')
-          )
-            .trim()
-            .slice(0, 120);
-          const safeName = fallbackName.length >= 2 ? fallbackName : 'Praticien';
-          const safeEmail = (currentUser.email || '').trim().slice(0, 160);
-          const safeClinic = (pending.clinicName || '').trim().slice(0, 140);
-          const safePhone = (pending.phone || '').trim().slice(0, 40);
+            const fallbackName = (
+              pending.fullName ||
+              currentUser.displayName ||
+              (currentUser.email ? currentUser.email.split('@')[0] : 'Praticien')
+            )
+              .trim()
+              .slice(0, 120);
+            const safeName = fallbackName.length >= 2 ? fallbackName : 'Praticien';
+            const safeEmail = (currentUser.email || '').trim().toLowerCase().slice(0, 160);
+            const safeClinic = (pending.clinicName || '').trim().slice(0, 140);
+            const safePhone = (pending.phone || '').trim().slice(0, 40);
 
-          if (safeEmail) {
-            await setDoc(ref, {
+            if (safeEmail) {
+              operation = OperationType.CREATE;
+              await setDoc(ref, {
+                uid: currentUser.uid,
+                email: safeEmail,
+                fullName: safeName,
+                clinicName: safeClinic,
+                phone: safePhone,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
+
+            setProfile({
               uid: currentUser.uid,
               email: safeEmail,
               fullName: safeName,
               clinicName: safeClinic,
               phone: safePhone,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
             });
+            profileSynced = true;
           }
-
-          setProfile({
-            uid: currentUser.uid,
-            email: safeEmail,
-            fullName: safeName,
-            clinicName: safeClinic,
-            phone: safePhone,
-          });
+        } catch (err) {
+          logFirestoreError(err, operation, docPath);
+        } finally {
+          setLoadingProfile(false);
+          inFlightProfileSyncRef.current.delete(currentUser.uid);
         }
 
-        await loadOrdersForUser(currentUser.uid);
-      } catch (err) {
-        console.error('Profile sync error:', err);
-      } finally {
-        setLoadingProfile(false);
-      }
+        if (profileSynced) {
+          try {
+            await loadOrdersForUser(currentUser.uid);
+          } catch {
+            // Structured error already logged by loadOrdersForUser
+          }
+        }
+      })();
+
+      inFlightProfileSyncRef.current.set(currentUser.uid, task);
+      return task;
     },
     [loadOrdersForUser]
   );

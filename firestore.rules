@@ -94,7 +94,9 @@ service cloud.firestore {
         isValidId(userId) &&
         userId == request.auth.uid &&
         isValidDoctorProfile(incoming()) &&
-        incoming().email == request.auth.token.email &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        incoming().email.lower() == request.auth.token.email.lower() &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 

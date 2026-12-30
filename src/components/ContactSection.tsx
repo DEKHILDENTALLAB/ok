@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
@@ -7,11 +8,13 @@ import {
   Download,
   ExternalLink,
   Loader2,
+  Lock,
   Mail,
   MapPin,
   MessageCircle,
   Paperclip,
   Phone,
+  Printer,
   Send,
   Share2,
 } from 'lucide-react';
@@ -31,8 +34,22 @@ import {
   ShadePhotosDropzone,
 } from './ShadePhotosDropzone';
 import { DoctorAccountCard } from './DoctorAccountCard';
+import { OrderSlipCard } from './OrderSlipCard';
 import { useAuth } from '../context/AuthContext';
 import { PRECISION_EASE, Reveal } from './MotionPrimitives';
+import {
+  formatFrenchDate,
+  formatIsoDate,
+  formatIsoDateToFrench,
+  generateOrderNumber,
+  isDeliveryDateBeforeOrderDate,
+  type OrderSlipData,
+} from '../utils/orderSlip';
+import {
+  computeBridgeGroups,
+  formatBridgeSpan,
+  pruneBridgeLinks,
+} from '../utils/dentalSelection';
 
 interface ContactSectionProps {
   estimate: EstimateEntry[];
@@ -46,7 +63,19 @@ interface FormErrors {
   fullName?: string;
   phone?: string;
   email?: string;
+  deliveryDate?: string;
   message?: string;
+}
+
+const SAVED_PHONE_STORAGE_KEY = 'dekhil-dental-lab-phone-v1';
+
+function loadSavedPhone(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(SAVED_PHONE_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
 }
 
 export function ContactSection({
@@ -54,18 +83,20 @@ export function ContactSection({
   transferSignal,
   discoverySignal,
 }: ContactSectionProps) {
-  const { profile, user, recordOrder } = useAuth();
+  const { authReady, profile, user, recordOrder, saveProfileDetails } = useAuth();
   const [fullName, setFullName] = useState('');
   const [clinicName, setClinicName] = useState('');
   const [patientName, setPatientName] = useState('');
   const [selectedTeeth, setSelectedTeeth] = useState<string[]>([]);
   const [toothRestorations, setToothRestorations] = useState<Record<string, string>>({});
+  const [bridgeLinks, setBridgeLinks] = useState<string[]>([]);
   const [stlFiles, setStlFiles] = useState<AttachedStlFile[]>([]);
   const [shadeCode, setShadeCode] = useState('');
   const [shadePhotos, setShadePhotos] = useState<AttachedShadePhoto[]>([]);
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState<string>(() => loadSavedPhone());
   const [email, setEmail] = useState('');
   const [requestType, setRequestType] = useState<RequestType>('devis');
+  const [estimatedDeliveryDate, setEstimatedDeliveryDate] = useState('');
   const [message, setMessage] = useState('');
   const [includeEstimate, setIncludeEstimate] = useState(true);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -78,6 +109,14 @@ export function ContactSection({
   const [shareError, setShareError] = useState<string | null>(null);
   const [gmailOpenedNotice, setGmailOpenedNotice] = useState<string | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [orderMeta, setOrderMeta] = useState<{ orderNumber: string; orderDate: string }>(() => {
+    const now = new Date();
+    return {
+      orderNumber: generateOrderNumber(now),
+      orderDate: formatFrenchDate(now),
+    };
+  });
+  const [printPortalTarget, setPrintPortalTarget] = useState<HTMLElement | null>(null);
 
   const attachedEntries = [...stlFiles, ...shadePhotos];
   const attachedFiles = attachedEntries.map((entry) => entry.file);
@@ -127,14 +166,71 @@ export function ContactSection({
     0
   );
 
+  // Manage dedicated body portal node for clean 11cm × 15cm printing
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    let node = document.getElementById('ddl-print-portal');
+    if (!node) {
+      node = document.createElement('div');
+      node.id = 'ddl-print-portal';
+      node.style.display = 'none';
+      document.body.appendChild(node);
+    }
+    setPrintPortalTarget(node);
+
+    const handleAfterPrint = () => {
+      document.body.classList.remove('printing-order-slip');
+    };
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => {
+      window.removeEventListener('afterprint', handleAfterPrint);
+      document.body.classList.remove('printing-order-slip');
+    };
+  }, []);
+
   // Auto-fill doctor fields from signed-in profile when still empty
   useEffect(() => {
     if (!profile) return;
     if (profile.fullName) setFullName((prev) => prev || profile.fullName);
     if (profile.clinicName) setClinicName((prev) => prev || profile.clinicName);
-    if (profile.phone) setPhone((prev) => prev || profile.phone);
+    if (profile.phone) {
+      setPhone((prev) => prev || profile.phone);
+      try {
+        window.localStorage.setItem(SAVED_PHONE_STORAGE_KEY, profile.phone);
+      } catch {
+        // Ignore storage errors
+      }
+    }
     if (profile.email) setEmail((prev) => prev || profile.email);
   }, [profile]);
+
+  const persistDoctorPhone = (rawPhone: string) => {
+    const trimmed = rawPhone.trim().slice(0, 40);
+    const digitsOnly = trimmed.replace(/\D/g, '');
+    if (digitsOnly.length < 8) return;
+
+    try {
+      window.localStorage.setItem(SAVED_PHONE_STORAGE_KEY, trimmed);
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (user && profile) {
+      const currentProfilePhone = (profile.phone || '').trim();
+      if (trimmed !== currentProfilePhone) {
+        const safeName = (profile.fullName || fullName).trim().slice(0, 120);
+        if (safeName.length >= 2) {
+          void saveProfileDetails({
+            fullName: safeName,
+            clinicName: (profile.clinicName || clinicName).trim().slice(0, 140),
+            phone: trimmed,
+          }).catch(() => {
+            // Non-blocking: localStorage fallback still retains the phone number
+          });
+        }
+      }
+    }
+  };
 
   useEffect(() => {
     if (transferSignal > 0 && estimate.length > 0) {
@@ -171,6 +267,10 @@ export function ContactSection({
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       next.email = 'Adresse e-mail invalide.';
     }
+    if (isDeliveryDateBeforeOrderDate(estimatedDeliveryDate, new Date())) {
+      next.deliveryDate =
+        'La date de livraison ne peut pas être antérieure à la date du jour.';
+    }
     if (
       message.trim().length < 8 &&
       !(includeEstimate && estimate.length > 0) &&
@@ -203,6 +303,11 @@ export function ContactSection({
 
     const lines = [
       `Objet : ${typeLabels[requestType]} — Dekhil Dental Lab`,
+      `Numéro de la commande : ${orderMeta.orderNumber}`,
+      `Date : ${orderMeta.orderDate}`,
+      estimatedDeliveryDate
+        ? `Date de livraison estimée : ${formatIsoDateToFrench(estimatedDeliveryDate)}`
+        : '',
       `Praticien : ${fullName.trim()}`,
       clinicName.trim() ? `Cabinet : ${clinicName.trim()}` : '',
       patientName.trim() ? `Patient : ${patientName.trim()}` : '',
@@ -220,6 +325,16 @@ export function ContactSection({
       for (const entry of toothRestorationEntries) {
         lines.push(`- Dent ${entry.num} : ${entry.item.name}`);
       }
+      lines.push('');
+    }
+
+    const activeBridges = computeBridgeGroups(sortedTeeth, bridgeLinks);
+    if (activeBridges.length > 0) {
+      lines.push(
+        `Bridges : ${activeBridges
+          .map((group) => `${formatBridgeSpan(group)} (${group.length} éléments)`)
+          .join(' · ')}`
+      );
       lines.push('');
     }
 
@@ -283,40 +398,71 @@ export function ContactSection({
   };
 
   const submitOrder = async () => {
+    if (!user) return;
     const validationErrors = validate();
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
+
+    persistDoctorPhone(phone);
+
+    const now = new Date();
+    const currentOrderMeta = {
+      orderNumber: generateOrderNumber(now),
+      orderDate: formatFrenchDate(now),
+    };
+    setOrderMeta(currentOrderMeta);
 
     setIsSubmitting(true);
     setSubmitNotice(null);
 
     try {
       const formData = new FormData();
+      formData.append('orderNumber', currentOrderMeta.orderNumber);
+      formData.append('orderDate', currentOrderMeta.orderDate);
       formData.append('fullName', fullName.trim());
       formData.append('clinicName', clinicName.trim());
       formData.append('patientName', patientName.trim());
       formData.append('phone', phone.trim());
       formData.append('email', email.trim());
       formData.append('requestType', requestType);
+      const formattedDeliveryDate = formatIsoDateToFrench(estimatedDeliveryDate);
+      if (formattedDeliveryDate) {
+        formData.append('deliveryDate', formattedDeliveryDate);
+      }
       formData.append('shadeCode', shadeCode.trim());
       const sortedTeethForSubmit = sortTeeth(selectedTeeth);
-      const restorationSummaryLines = sortedTeethForSubmit
+      const restorationsPayload = sortedTeethForSubmit
         .map((num) => {
           const item = getWorkById(toothRestorations[num]);
-          return item ? `- Dent ${num} : ${item.name}` : null;
+          return item ? { tooth: num, name: item.name } : null;
         })
-        .filter((line): line is string => Boolean(line));
+        .filter((entry): entry is { tooth: string; name: string } => Boolean(entry));
+      const restorationSummaryLines = restorationsPayload.map(
+        (entry) => `- Dent ${entry.tooth} : ${entry.name}`
+      );
+      const prunedBridges = pruneBridgeLinks(bridgeLinks, sortedTeethForSubmit);
+      const bridgeGroupsPayload = computeBridgeGroups(sortedTeethForSubmit, prunedBridges);
+      const bridgeSummaryLine =
+        bridgeGroupsPayload.length > 0
+          ? `Bridges : ${bridgeGroupsPayload
+              .map((group) => `${formatBridgeSpan(group)} (${group.length} éléments)`)
+              .join(' · ')}`
+          : '';
       const combinedMessage = [
         restorationSummaryLines.length > 0
           ? `Restaurations par dent :\n${restorationSummaryLines.join('\n')}`
           : '',
+        bridgeSummaryLine,
         message.trim(),
       ]
         .filter(Boolean)
         .join('\n\n');
 
       formData.append('message', combinedMessage);
+      formData.append('rawNotes', message.trim());
       formData.append('selectedTeeth', JSON.stringify(sortedTeethForSubmit));
+      formData.append('bridgeLinks', JSON.stringify(prunedBridges));
+      formData.append('restorations', JSON.stringify(restorationsPayload));
 
       if (includeEstimate && estimate.length > 0) {
         const itemsPayload = estimate.map((entry) => ({
@@ -500,13 +646,117 @@ export function ContactSection({
   };
 
   const handleNewRequest = () => {
+    const isNewOrder = submitStatus === 'sent';
     setSubmitStatus('idle');
     setSubmitNotice(null);
     setSentAttachments([]);
     setShareError(null);
     setGmailOpenedNotice(null);
     setErrors({});
+
+    if (isNewOrder) {
+      for (const photo of shadePhotos) {
+        if (photo.previewUrl) {
+          URL.revokeObjectURL(photo.previewUrl);
+        }
+      }
+      setPatientName('');
+      setRequestType('devis');
+      setEstimatedDeliveryDate('');
+      setSelectedTeeth([]);
+      setToothRestorations({});
+      setBridgeLinks([]);
+      setStlFiles([]);
+      setShadeCode('');
+      setShadePhotos([]);
+      setMessage('');
+      setIncludeEstimate(false);
+      setCopiedSummary(false);
+
+      const now = new Date();
+      setOrderMeta({
+        orderNumber: generateOrderNumber(now),
+        orderDate: formatFrenchDate(now),
+      });
+    }
   };
+
+  const requestTypeLabels: Record<RequestType, string> = {
+    decouverte: 'Offre de découverte (−50 % sur 1ère commande)',
+    devis: 'Demande de devis',
+    empreinte: 'Envoi / collecte d’empreinte',
+    reparation: 'Réparation / urgence',
+    renseignement: 'Renseignement technique',
+  };
+
+  const buildOrderSlipData = (): OrderSlipData => {
+    const sortedTeeth = sortTeeth(selectedTeeth);
+    const restorations = sortedTeeth
+      .map((num) => {
+        const item = getWorkById(toothRestorations[num]);
+        return item ? { tooth: num, name: item.name } : null;
+      })
+      .filter((entry): entry is { tooth: string; name: string } => Boolean(entry));
+
+    const attachmentList =
+      submitStatus === 'sent' && sentAttachments.length > 0
+        ? sentAttachments.map((f) => ({
+            filename: f.filename,
+            sizeLabel: formatFileSize(f.size),
+            kind: f.kind,
+          }))
+        : [
+            ...stlFiles.map((f) => ({
+              filename: f.name,
+              sizeLabel: formatFileSize(f.sizeBytes),
+              kind: 'stl' as const,
+            })),
+            ...shadePhotos.map((p) => ({
+              filename: p.name,
+              sizeLabel: formatFileSize(p.sizeBytes),
+              kind: 'photo' as const,
+            })),
+          ];
+
+    return {
+      orderNumber: orderMeta.orderNumber,
+      orderDate: orderMeta.orderDate,
+      deliveryDate: formatIsoDateToFrench(estimatedDeliveryDate) || undefined,
+      requestTypeLabel: requestTypeLabels[requestType],
+      doctorName: fullName.trim(),
+      clinicName: clinicName.trim() || undefined,
+      phone: phone.trim(),
+      email: email.trim() || undefined,
+      patientName: patientName.trim() || undefined,
+      shadeCode: shadeCode.trim() || undefined,
+      selectedTeeth: sortedTeeth,
+      bridgeLinks: pruneBridgeLinks(bridgeLinks, sortedTeeth),
+      restorations,
+      estimateItems:
+        includeEstimate && estimate.length > 0
+          ? estimate.map((e) => ({
+              name: e.item.name,
+              quantity: e.quantity,
+              unitFormatted: formatMillimes(e.item.priceMillimes),
+              subtotalFormatted: formatMillimes(e.item.priceMillimes * e.quantity),
+            }))
+          : undefined,
+      estimateTotalFormatted:
+        includeEstimate && estimate.length > 0 ? formatMillimes(estimateTotal) : undefined,
+      attachments: attachmentList,
+      notes: message.trim() || undefined,
+    };
+  };
+
+  const handlePrintSlip = () => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    document.body.classList.add('printing-order-slip');
+    window.setTimeout(() => {
+      window.print();
+    }, 60);
+  };
+
+  const currentSlipData = buildOrderSlipData();
 
   return (
     <section id="contact" className="overflow-x-clip bg-[#f4f7f9] py-20 lg:py-24">
@@ -599,6 +849,49 @@ export function ContactSection({
           <Reveal x={16} y={12} delay={0.08} className="lg:col-span-7">
             <DoctorAccountCard />
             <div className="rounded-xl border border-[#dce5ec] bg-white p-6 shadow-xs sm:p-8">
+              {!authReady ? (
+                <div className="flex items-center gap-2.5 py-6 text-sm text-[#66798c]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#1f8286]" aria-hidden="true" />
+                  <span>Vérification de votre session…</span>
+                </div>
+              ) : !user ? (
+                <div
+                  data-testid="quote-auth-required"
+                  className="flex flex-col items-start gap-4 py-4 sm:py-6"
+                >
+                  <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-[#dce5ec] bg-[#f4f7f9] text-[#1f8286]">
+                    <Lock className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h3 className="text-lg font-bold text-[#082a4e]">
+                      Connexion requise pour demander un devis
+                    </h3>
+                    <p className="max-w-lg text-sm leading-relaxed text-[#4a5d70]">
+                      Pour préparer et envoyer une demande de devis ou de travail au laboratoire,
+                      veuillez d’abord vous connecter ou créer un compte dans l’espace praticien
+                      ci-dessus.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const accountCard = document.getElementById('espace-praticien');
+                      if (accountCard) {
+                        accountCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }
+                      window.setTimeout(() => {
+                        const emailInput = document.getElementById('auth-email');
+                        if (emailInput instanceof HTMLInputElement) {
+                          emailInput.focus();
+                        }
+                      }, 320);
+                    }}
+                    className="inline-flex items-center justify-center gap-2 rounded-md bg-[#082a4e] px-5 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-[#0f3b69] transition-colors cursor-pointer"
+                  >
+                    <span>Se connecter / Créer un compte</span>
+                  </button>
+                </div>
+              ) : (
               <AnimatePresence mode="wait">
               {submitStatus !== 'idle' ? (
                 <motion.div
@@ -677,9 +970,9 @@ export function ContactSection({
                     </div>
                   )}
 
-                  <pre className="mt-6 max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-[#dce5ec] bg-[#f4f7f9] p-4 font-mono text-xs leading-relaxed text-[#152536]">
-                    {formatRequestBody()}
-                  </pre>
+                  <div className="mt-6">
+                    <OrderSlipCard data={currentSlipData} />
+                  </div>
 
                   {submitStatus === 'fallback' && (() => {
                     const summaryFilename = getOrderSummaryFilename();
@@ -772,7 +1065,7 @@ export function ContactSection({
                   })()}
 
                   <div className="mt-6 flex flex-wrap items-center gap-3">
-                    {submitStatus === 'fallback' && (
+                    {submitStatus === 'fallback' ? (
                       <>
                         {canShareFiles && (
                           <button
@@ -809,17 +1102,30 @@ export function ContactSection({
                           <MessageCircle className="h-4 w-4 text-[#1f8286]" aria-hidden="true" />
                           <span>WhatsApp</span>
                         </a>
-                      </>
-                    )}
 
-                    <button
-                      type="button"
-                      onClick={handleCopySummary}
-                      className="inline-flex items-center justify-center gap-2 rounded-md border border-[#dce5ec] bg-white px-4 py-2.5 text-sm font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer"
-                    >
-                      <Copy className="h-4 w-4" aria-hidden="true" />
-                      <span>{copiedSummary ? 'Récapitulatif copié' : 'Copier le texte'}</span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={handlePrintSlip}
+                          className="inline-flex items-center justify-center gap-2 rounded-md border border-[#00a6c7] bg-[#e9f8fc] px-4 py-2.5 text-sm font-medium text-[#082a4e] hover:bg-[#d6f2f9] transition-colors cursor-pointer"
+                        >
+                          <Printer className="h-4 w-4 text-[#007a99]" aria-hidden="true" />
+                          <span>Imprimer (11 × 15 cm)</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleCopySummary}
+                          className="inline-flex items-center justify-center gap-2 rounded-md border border-[#dce5ec] bg-white px-4 py-2.5 text-sm font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer"
+                        >
+                          <Copy className="h-4 w-4" aria-hidden="true" />
+                          <span>{copiedSummary ? 'Récapitulatif copié' : 'Copier le texte'}</span>
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-sm font-medium text-[#1f8286]">
+                        Merci pour votre confiance et votre précieuse collaboration.
+                      </p>
+                    )}
 
                     <button
                       type="button"
@@ -896,11 +1202,13 @@ export function ContactSection({
                         id="contact-phone"
                         type="tel"
                         required
+                        autoComplete="tel"
                         value={phone}
                         onChange={(e) => {
                           setPhone(e.target.value);
                           if (errors.phone) setErrors((prev) => ({ ...prev, phone: undefined }));
                         }}
+                        onBlur={(e) => persistDoctorPhone(e.target.value)}
                         placeholder="Ex. 20 000 000"
                         className={`mt-1.5 h-10 w-full rounded-md border bg-white px-3 text-sm text-[#152536] placeholder:text-[#8ea0b2] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30 ${
                           errors.phone
@@ -914,45 +1222,87 @@ export function ContactSection({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div>
-                      <label
-                        htmlFor="contact-patient"
-                        className="block text-sm font-medium text-[#152536]"
-                      >
-                        Nom du patient
-                      </label>
-                      <input
-                        id="contact-patient"
-                        type="text"
-                        value={patientName}
-                        onChange={(e) => setPatientName(e.target.value)}
-                        placeholder="Ex. Nom ou initiales du patient"
-                        className="mt-1.5 h-10 w-full rounded-md border border-[#dce5ec] bg-white px-3 text-sm text-[#152536] placeholder:text-[#8ea0b2] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
-                      />
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="contact-patient"
+                          className="block text-sm font-medium text-[#152536]"
+                        >
+                          Nom du patient
+                        </label>
+                        <input
+                          id="contact-patient"
+                          type="text"
+                          value={patientName}
+                          onChange={(e) => setPatientName(e.target.value)}
+                          placeholder="Ex. Nom ou initiales du patient"
+                          className="mt-1.5 h-10 w-full rounded-md border border-[#dce5ec] bg-white px-3 text-sm text-[#152536] placeholder:text-[#8ea0b2] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="contact-type"
+                          className="block text-sm font-medium text-[#152536]"
+                        >
+                          Objet de la demande
+                        </label>
+                        <select
+                          id="contact-type"
+                          value={requestType}
+                          onChange={(e) => setRequestType(e.target.value as RequestType)}
+                          className="mt-1.5 h-10 w-full rounded-md border border-[#dce5ec] bg-white px-3 text-sm text-[#152536] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
+                        >
+                          <option value="decouverte">
+                            Offre de découverte (−50 % sur 1ère commande)
+                          </option>
+                          <option value="devis">Demande de devis</option>
+                          <option value="empreinte">Envoi ou collecte d’empreinte</option>
+                          <option value="reparation">Réparation / urgence</option>
+                          <option value="renseignement">Renseignement technique</option>
+                        </select>
+                      </div>
                     </div>
 
-                    <div>
-                      <label
-                        htmlFor="contact-type"
-                        className="block text-sm font-medium text-[#152536]"
-                      >
-                        Objet de la demande
-                      </label>
-                      <select
-                        id="contact-type"
-                        value={requestType}
-                        onChange={(e) => setRequestType(e.target.value as RequestType)}
-                        className="mt-1.5 h-10 w-full rounded-md border border-[#dce5ec] bg-white px-3 text-sm text-[#152536] focus:border-[#082a4e] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30"
-                      >
-                        <option value="decouverte">
-                          Offre de découverte (−50 % sur 1ère commande)
-                        </option>
-                        <option value="devis">Demande de devis</option>
-                        <option value="empreinte">Envoi ou collecte d’empreinte</option>
-                        <option value="reparation">Réparation / urgence</option>
-                        <option value="renseignement">Renseignement technique</option>
-                      </select>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="contact-delivery-date"
+                          className="block text-sm font-medium text-[#152536]"
+                        >
+                          Date de livraison estimée
+                        </label>
+                        <input
+                          id="contact-delivery-date"
+                          type="date"
+                          min={formatIsoDate(new Date())}
+                          value={estimatedDeliveryDate}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setEstimatedDeliveryDate(nextVal);
+                            if (isDeliveryDateBeforeOrderDate(nextVal, new Date())) {
+                              setErrors((prev) => ({
+                                ...prev,
+                                deliveryDate:
+                                  'La date de livraison ne peut pas être antérieure à la date du jour.',
+                              }));
+                            } else if (errors.deliveryDate) {
+                              setErrors((prev) => ({ ...prev, deliveryDate: undefined }));
+                            }
+                          }}
+                          className={`mt-1.5 h-10 w-full rounded-md border bg-white px-3 text-sm text-[#152536] focus:outline-none focus:ring-2 focus:ring-[#3bb0b5]/30 ${
+                            errors.deliveryDate
+                              ? 'border-red-600 focus:border-red-600'
+                              : 'border-[#dce5ec] focus:border-[#082a4e]'
+                          }`}
+                        />
+                        {errors.deliveryDate && (
+                          <p className="mt-1 text-xs font-medium text-red-700">
+                            {errors.deliveryDate}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -973,12 +1323,18 @@ export function ContactSection({
                         }
                         return changed ? cleaned : prev;
                       });
+                      setBridgeLinks((prev) => {
+                        const pruned = pruneBridgeLinks(prev, next);
+                        return pruned.length === prev.length ? prev : pruned;
+                      });
                       if (next.length > 0 && errors.message) {
                         setErrors((prev) => ({ ...prev, message: undefined }));
                       }
                     }}
                     toothRestorations={toothRestorations}
                     onToothRestorationsChange={setToothRestorations}
+                    bridgeLinks={bridgeLinks}
+                    onBridgeLinksChange={setBridgeLinks}
                   />
 
                   <StlDropzone
@@ -1112,10 +1468,14 @@ export function ContactSection({
                 </motion.form>
               )}
               </AnimatePresence>
+              )}
             </div>
           </Reveal>
         </div>
       </div>
+      {submitStatus !== 'idle' &&
+        printPortalTarget &&
+        createPortal(<OrderSlipCard data={currentSlipData} forPrint />, printPortalTarget)}
     </section>
   );
 }

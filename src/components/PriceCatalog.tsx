@@ -2,26 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
-  Check,
-  Copy,
   ImageOff,
   Minus,
   Plus,
-  Printer,
   RotateCcw,
   Search,
-  Send,
   Trash2,
   X,
   ZoomIn,
 } from 'lucide-react';
 import {
   CATEGORIES,
-  EXTRA_ON_DEMAND_ITEMS,
   PRICE_ITEMS,
   type CategoryId,
   type EstimateEntry,
-  type OnDemandWork,
   type PriceItem,
   formatMillimes,
   getCategoryById,
@@ -57,10 +51,8 @@ export function PriceCatalog({
   onUpdateQty,
   onRemoveItem,
   onClearEstimate,
-  onSendEstimateToForm,
 }: PriceCatalogProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [copied, setCopied] = useState(false);
   const [previewItem, setPreviewItem] = useState<LightboxPreviewItem | null>(null);
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
@@ -89,17 +81,6 @@ export function PriceCatalog({
       imageUrl: item.imageUrl,
       priceMillimes: item.priceMillimes,
       item,
-    });
-  };
-
-  const openOnDemandPreview = (work: OnDemandWork) => {
-    if (brokenImages[work.id]) return;
-    const cat = getCategoryById(work.categoryId);
-    setPreviewItem({
-      id: work.id,
-      name: work.name,
-      categoryTitle: cat?.title ?? 'Sur devis',
-      imageUrl: work.imageUrl,
     });
   };
 
@@ -135,19 +116,6 @@ export function PriceCatalog({
       .filter((group) => group.items.length > 0);
   }, [selectedCategory, searchQuery]);
 
-  const filteredOnDemand = useMemo(() => {
-    const q = normalizeText(searchQuery);
-    return EXTRA_ON_DEMAND_ITEMS.filter((work) => {
-      if (selectedCategory !== 'all' && work.categoryId !== selectedCategory) return false;
-      if (!q) return true;
-      const cat = getCategoryById(work.categoryId);
-      return (
-        normalizeText(work.name).includes(q) ||
-        normalizeText(cat?.title ?? '').includes(q)
-      );
-    });
-  }, [selectedCategory, searchQuery]);
-
   const totalCount = useMemo(
     () => estimate.reduce((sum, entry) => sum + entry.quantity, 0),
     [estimate]
@@ -157,35 +125,6 @@ export function PriceCatalog({
     () => estimate.reduce((sum, entry) => sum + entry.item.priceMillimes * entry.quantity, 0),
     [estimate]
   );
-
-  const buildSummaryText = () => {
-    const lines = [
-      'Estimation Dekhil Dental Lab (Hammam-Sousse)',
-      '-------------------------------------------',
-      ...estimate.map(
-        (e) =>
-          `${e.quantity}x ${e.item.name} : ${formatMillimes(e.item.priceMillimes * e.quantity)} DT`
-      ),
-      '-------------------------------------------',
-      `Total estimatif : ${formatMillimes(totalMillimes)} DT`,
-    ];
-    return lines.join('\n');
-  };
-
-  const handleCopyEstimate = async () => {
-    if (estimate.length === 0) return;
-    try {
-      await navigator.clipboard.writeText(buildSummaryText());
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Fallback ignored if clipboard permissions unavailable
-    }
-  };
-
-  const handlePrint = () => {
-    window.print();
-  };
 
   const matchingTotal = filteredGroups.reduce((acc, g) => acc + g.items.length, 0);
 
@@ -239,7 +178,6 @@ export function PriceCatalog({
 
             <p className="text-xs font-medium text-[#66798c] whitespace-nowrap shrink-0 tabular-nums">
               {matchingTotal} {matchingTotal > 1 ? 'prestations affichées' : 'prestation affichée'}
-              {filteredOnDemand.length > 0 ? ` · ${filteredOnDemand.length} sur devis` : ''}
             </p>
           </div>
 
@@ -304,7 +242,7 @@ export function PriceCatalog({
           {/* Price list tables */}
           <div className="space-y-6 lg:col-span-8">
             <AnimatePresence mode="popLayout">
-            {filteredGroups.length === 0 && filteredOnDemand.length === 0 ? (
+            {filteredGroups.length === 0 ? (
               <motion.div
                 key="empty-search"
                 initial={{ opacity: 0, y: 12 }}
@@ -451,77 +389,6 @@ export function PriceCatalog({
               ))
             )}
             </AnimatePresence>
-
-            {/* Additional photographed works quoted on demand (no invented prices) */}
-            {filteredOnDemand.length > 0 && (
-              <div className="overflow-hidden rounded-xl border border-[#dce5ec] bg-white shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#dce5ec] bg-[#f4f7f9] px-5 py-3.5">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#082a4e] sm:text-[15px]">
-                      Travaux spécifiques sur devis
-                    </h3>
-                    <p className="mt-0.5 text-xs text-[#66798c]">
-                      Réalisations complémentaires disponibles au laboratoire — tarif communiqué sur étude de cas.
-                    </p>
-                  </div>
-                  <span className="font-mono text-xs text-[#1f8286] tabular-nums whitespace-nowrap shrink-0">
-                    {filteredOnDemand.length}{' '}
-                    {filteredOnDemand.length > 1 ? 'réalisations' : 'réalisation'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 sm:p-5 lg:grid-cols-3">
-                  {filteredOnDemand.map((work) => {
-                    const cat = getCategoryById(work.categoryId);
-                    return (
-                      <button
-                        key={work.id}
-                        type="button"
-                        onClick={() => openOnDemandPreview(work)}
-                        className="group flex flex-col overflow-hidden rounded-lg border border-[#dce5ec] bg-white text-left transition-all hover:border-[#1f8286]/50 hover:shadow-xs cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3bb0b5]"
-                      >
-                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#f4f7f9]">
-                          {!brokenImages[work.id] ? (
-                            <>
-                              <img
-                                src={work.imageUrl}
-                                alt={work.name}
-                                loading="lazy"
-                                onError={() => markImageBroken(work.id)}
-                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                              />
-                              <span
-                                className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-md bg-[#051b31]/70 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100"
-                                aria-hidden="true"
-                              >
-                                <ZoomIn className="h-3.5 w-3.5" />
-                              </span>
-                            </>
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center text-[#8ea0b2]">
-                              <ImageOff className="h-5 w-5" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex flex-1 flex-col justify-between gap-2 p-3">
-                          <div>
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#1f8286]">
-                              {cat?.shortTitle ?? 'Laboratoire'}
-                            </p>
-                            <p className="mt-1 text-xs font-semibold leading-snug text-[#082a4e]">
-                              {work.name}
-                            </p>
-                          </div>
-                          <span className="text-[11px] font-medium text-[#66798c]">
-                            Sur devis
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Sticky Estimator Panel */}
@@ -652,45 +519,6 @@ export function PriceCatalog({
                       Montant indicatif établi d’après la grille officielle. À confirmer selon la
                       fiche de laboratoire et les spécificités cliniques.
                     </p>
-
-                    <div className="no-print mt-5 flex flex-col gap-2.5">
-                      <button
-                        type="button"
-                        onClick={onSendEstimateToForm}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-[#082a4e] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#0f3b69] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3bb0b5] focus-visible:ring-offset-2"
-                      >
-                        <Send className="h-4 w-4" aria-hidden="true" />
-                        <span>Joindre à ma demande</span>
-                      </button>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={handleCopyEstimate}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#dce5ec] bg-white px-3 py-2 text-xs font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer"
-                        >
-                          {copied ? (
-                            <>
-                              <Check className="h-3.5 w-3.5 text-[#1f8286]" aria-hidden="true" />
-                              <span>Copié</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Copier</span>
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handlePrint}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[#dce5ec] bg-white px-3 py-2 text-xs font-medium text-[#082a4e] hover:bg-[#f4f7f9] transition-colors cursor-pointer"
-                        >
-                          <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Imprimer</span>
-                        </button>
-                      </div>
-                    </div>
                   </div>
                 </>
               )}
