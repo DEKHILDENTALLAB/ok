@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
+import { AdminOrdersPanel } from './components/AdminOrdersPanel';
 import { AuthModal } from './components/AuthModal';
 import { CollaborationSection } from './components/CollaborationSection';
 import { ContactSection } from './components/ContactSection';
@@ -44,6 +45,17 @@ export default function App() {
   const [transferSignal, setTransferSignal] = useState(0);
   const [discoverySignal, setDiscoverySignal] = useState(0);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [showAdmin, setShowAdmin] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.location.hash === '#admin'
+  );
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      setShowAdmin(window.location.hash === '#admin');
+    };
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, []);
 
   useEffect(() => {
     try {
@@ -123,6 +135,33 @@ export default function App() {
     setAuthModalOpen(false);
   }, []);
 
+  const handleOpenAdmin = useCallback(() => {
+    setAuthModalOpen(false);
+    setShowAdmin(true);
+    if (window.location.hash !== '#admin') {
+      window.location.hash = 'admin';
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleCloseAdmin = useCallback(() => {
+    setShowAdmin(false);
+    if (window.location.hash === '#admin') {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  if (showAdmin) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <AuthProvider>
+          <AdminOrdersPanel onBackToSite={handleCloseAdmin} />
+        </AuthProvider>
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <AuthProvider>
@@ -131,6 +170,7 @@ export default function App() {
           onOpenQuote={handleOpenQuote}
           onOpenLogin={handleOpenLogin}
           onOpenAccount={handleOpenAccount}
+          onOpenAdmin={handleOpenAdmin}
         />
         <main>
           <Hero onRequestDiscoveryOffer={handleRequestDiscoveryOffer} />
@@ -153,7 +193,7 @@ export default function App() {
             discoverySignal={discoverySignal}
           />
         </main>
-        <Footer />
+        <Footer onOpenAdmin={handleOpenAdmin} />
         <AuthModal isOpen={authModalOpen} onClose={handleCloseAuthModal} />
         </div>
       </AuthProvider>

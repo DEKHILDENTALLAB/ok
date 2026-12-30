@@ -49,8 +49,11 @@ export interface DoctorProfile {
   phone: string;
 }
 
+export const ADMIN_EMAILS = ['dekhiljasser50@gmail.com', 'labodekhil@gmail.com'] as const;
+
 export interface SavedOrderSummary {
   id: string;
+  ownerId?: string;
   doctorName: string;
   clinicName?: string;
   patientName?: string;
@@ -82,6 +85,8 @@ interface AuthContextValue {
   user: User | null;
   profile: DoctorProfile | null;
   orders: SavedOrderSummary[];
+  isAdmin: boolean;
+  checkingAdmin: boolean;
   loadingProfile: boolean;
   loadingOrders: boolean;
   verificationSendState: 'idle' | 'sending' | 'sent' | 'error';
@@ -155,6 +160,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<DoctorProfile | null>(null);
   const [orders, setOrders] = useState<SavedOrderSummary[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [checkingAdmin, setCheckingAdmin] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [verificationSendState, setVerificationSendState] = useState<
@@ -179,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const ts = data.createdAt as { toMillis?: () => number } | undefined;
         return {
           id: d.id,
+          ownerId: typeof data.ownerId === 'string' ? data.ownerId : undefined,
           doctorName: String(data.doctorName || ''),
           clinicName: typeof data.clinicName === 'string' ? data.clinicName : undefined,
           patientName: typeof data.patientName === 'string' ? data.patientName : undefined,
@@ -215,6 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               const ts = data.createdAt as { toMillis?: () => number } | undefined;
               return {
                 id: d.id,
+                ownerId: typeof data.ownerId === 'string' ? data.ownerId : undefined,
                 doctorName: String(data.doctorName || ''),
                 clinicName: typeof data.clinicName === 'string' ? data.clinicName : undefined,
                 patientName: typeof data.patientName === 'string' ? data.patientName : undefined,
@@ -346,19 +355,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [loadOrdersForUser]
   );
 
+  const verifyAdminRole = useCallback(async (currentUser: User) => {
+    const normalizedEmail = (currentUser.email || '').trim().toLowerCase();
+    const isBootstrappedAdmin =
+      currentUser.emailVerified &&
+      (ADMIN_EMAILS as readonly string[]).includes(normalizedEmail);
+
+    if (isBootstrappedAdmin) {
+      setIsAdmin(true);
+      setCheckingAdmin(false);
+      return;
+    }
+
+    setCheckingAdmin(true);
+    try {
+      const adminSnap = await getDoc(doc(db, 'admins', currentUser.uid));
+      setIsAdmin(adminSnap.exists());
+    } catch {
+      // Non-admin or rules not yet deployed — safely fail closed
+      setIsAdmin(false);
+    } finally {
+      setCheckingAdmin(false);
+    }
+  }, []);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
       if (currentUser) {
+        void verifyAdminRole(currentUser);
         void ensureAndLoadProfile(currentUser);
       } else {
         setProfile(null);
         setOrders([]);
+        setIsAdmin(false);
+        setCheckingAdmin(false);
       }
     });
     return unsubscribe;
-  }, [ensureAndLoadProfile]);
+  }, [ensureAndLoadProfile, verifyAdminRole]);
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
     await signInWithEmailAndPassword(auth, email.trim(), password);
@@ -443,9 +479,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await auth.currentUser.getIdToken(true);
     const reloaded = auth.currentUser;
     setUser(reloaded);
+    await verifyAdminRole(reloaded);
     await ensureAndLoadProfile(reloaded);
     return reloaded.emailVerified;
-  }, [ensureAndLoadProfile]);
+  }, [ensureAndLoadProfile, verifyAdminRole]);
 
   const saveProfileDetails = useCallback(
     async ({
@@ -543,6 +580,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         profile,
         orders,
+        isAdmin,
+        checkingAdmin,
         loadingProfile,
         loadingOrders,
         verificationSendState,

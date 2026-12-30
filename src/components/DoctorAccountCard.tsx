@@ -10,6 +10,7 @@ import {
   Loader2,
   LogOut,
   RefreshCw,
+  ShieldCheck,
   UserCheck,
   UserPlus,
   X,
@@ -48,6 +49,7 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
     user,
     profile,
     orders,
+    isAdmin,
     loadingOrders,
     verificationSendState,
     verificationError,
@@ -225,6 +227,16 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
               <History className="h-3.5 w-3.5 text-[#1f8286]" aria-hidden="true" />
               <span>Mes commandes ({orders.length})</span>
             </button>
+
+            {isAdmin && (
+              <a
+                href="#admin"
+                className="inline-flex items-center gap-1 rounded-md border border-[#1f8286]/40 bg-[#1f8286]/10 px-2.5 py-1.5 text-xs font-semibold text-[#082a4e] hover:bg-[#1f8286]/20 transition-colors whitespace-nowrap"
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#1f8286]" aria-hidden="true" />
+                <span>Espace Admin</span>
+              </a>
+            )}
 
             <button
               type="button"

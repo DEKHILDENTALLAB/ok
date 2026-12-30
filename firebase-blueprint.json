@@ -116,20 +116,53 @@
         }
       },
       "required": ["ownerId", "doctorName", "requestType", "deliveryStatus", "createdAt"]
+    },
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "Compte administrateur autorisé à consulter toutes les commandes et les coordonnées des praticiens.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth de l'administrateur.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Adresse e-mail vérifiée de l'administrateur.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur d'attribution du rôle."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
     }
   },
   "firestore": {
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/AdminAccount"
+      },
+      "description": "Registre en lecture seule (géré hors client) des comptes administrateurs du laboratoire."
+    },
     "/users/{userId}": {
       "schema": {
         "$ref": "#/entities/DoctorProfile"
       },
-      "description": "Profil privé du médecin connecté (PII strictement réservée au propriétaire)."
+      "description": "Profil privé du médecin connecté (PII strictement réservée au propriétaire et aux administrateurs vérifiés)."
     },
     "/orders/{orderId}": {
       "schema": {
         "$ref": "#/entities/OrderRecord"
       },
-      "description": "Historique des commandes prothétiques rattachées au compte du médecin."
+      "description": "Historique des commandes prothétiques rattachées au compte du médecin (consultation complète réservée aux administrateurs vérifiés)."
     }
   }
 }

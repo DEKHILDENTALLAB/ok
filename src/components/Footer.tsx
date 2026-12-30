@@ -1,7 +1,11 @@
 import { LAB_INFO } from '../data/catalog';
 import { Reveal } from './MotionPrimitives';
 
-export function Footer() {
+interface FooterProps {
+  onOpenAdmin?: () => void;
+}
+
+export function Footer({ onOpenAdmin }: FooterProps) {
   return (
     <footer className="border-t border-white/10 bg-[#051B31] text-white">
       <Reveal y={14} className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
@@ -79,6 +83,18 @@ export function Footer() {
               className="font-semibold text-[#5CD0D5] hover:text-white transition-colors"
             >
               Liste des prix (PDF)
+            </a>
+            <a
+              href="#admin"
+              onClick={(e) => {
+                if (onOpenAdmin) {
+                  e.preventDefault();
+                  onOpenAdmin();
+                }
+              }}
+              className="text-[#9EB5C7] hover:text-white transition-colors"
+            >
+              Administration
             </a>
           </nav>
         </div>

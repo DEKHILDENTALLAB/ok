@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
-import { LogIn, Menu, UserCheck, X } from 'lucide-react';
+import { LogIn, Menu, ShieldCheck, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LAB_INFO } from '../data/catalog';
 import { PRECISION_EASE } from './MotionPrimitives';
@@ -17,11 +17,12 @@ interface NavbarProps {
   onOpenQuote: () => void;
   onOpenLogin: () => void;
   onOpenAccount: () => void;
+  onOpenAdmin: () => void;
 }
 
-export function Navbar({ onOpenQuote, onOpenLogin, onOpenAccount }: NavbarProps) {
+export function Navbar({ onOpenQuote, onOpenLogin, onOpenAccount, onOpenAdmin }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user, profile } = useAuth();
+  const { user, profile, isAdmin } = useAuth();
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 240,
@@ -92,8 +93,22 @@ export function Navbar({ onOpenQuote, onOpenLogin, onOpenAccount }: NavbarProps)
           ))}
         </nav>
 
-        {/* Zone 3: Account login + primary action (plus mobile toggle) */}
+        {/* Zone 3: Admin shortcut + Account login + primary action (plus mobile toggle) */}
         <div className="flex items-center gap-2.5 shrink-0">
+          {isAdmin && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => {
+                setMobileOpen(false);
+                onOpenAdmin();
+              }}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-[#1F8286]/40 bg-[#1F8286]/10 px-3 py-2 text-sm font-semibold text-[#082A4E] hover:bg-[#1F8286]/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3BB0B5] focus-visible:ring-offset-2"
+            >
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[#1F8286]" aria-hidden="true" />
+              <span>Admin</span>
+            </motion.button>
+          )}
           <motion.button
             type="button"
             whileTap={{ scale: 0.96 }}
@@ -168,6 +183,19 @@ export function Navbar({ onOpenQuote, onOpenLogin, onOpenAccount }: NavbarProps)
               ))}
             </nav>
             <div className="mt-4 flex flex-col gap-2.5">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onOpenAdmin();
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#1F8286]/40 bg-[#1F8286]/10 px-4 py-2.5 text-sm font-semibold text-[#082A4E] hover:bg-[#1F8286]/20 transition-colors cursor-pointer"
+                >
+                  <ShieldCheck className="h-4 w-4 text-[#1F8286]" aria-hidden="true" />
+                  <span>Espace Admin</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleAuthClick}

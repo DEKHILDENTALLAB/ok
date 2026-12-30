@@ -1,4 +1,4 @@
-import { computeBridgeGroups, formatBridgeSpan } from './dentalSelection';
+import { computeBridgeGroups, formatBridgeSpan } from './dentalSelection.ts';
 
 export interface OrderSlipRestoration {
   tooth: string;
