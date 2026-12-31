@@ -557,7 +557,7 @@ export interface SavedOrderLike {
   estimateSummary?: string;
   estimateTotalDisplay?: string;
   attachmentNames: string[];
-  deliveryStatus: 'envoye' | 'manuel';
+  deliveryStatus: 'envoye' | 'manuel' | 'recu';
   createdAtMs: number;
 }
 

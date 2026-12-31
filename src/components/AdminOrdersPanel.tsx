@@ -25,11 +25,13 @@ import {
   type DocumentData,
   type QueryDocumentSnapshot,
   collection,
+  doc,
   getDocs,
   limit,
   orderBy,
   query,
   startAfter,
+  updateDoc,
 } from 'firebase/firestore';
 import {
   ADMIN_EMAILS,
@@ -44,6 +46,11 @@ import {
   buildOrderSlipFromSavedOrder,
   readCachedOrderSlip,
 } from '../utils/orderSlip';
+import {
+  downloadPrintableOrderSlipHtml,
+  isRunningInIframe,
+  printOrderSlip11x15,
+} from '../utils/printOrderSlip';
 import { OrderSlipCard } from './OrderSlipCard';
 
 interface AdminOrdersPanelProps {
@@ -61,7 +68,49 @@ const REQUEST_LABELS: Record<SavedOrderSummary['requestType'], string> = {
   renseignement: 'Renseignement',
 };
 
+function getOrderStatusLabel(status: SavedOrderSummary['deliveryStatus']): string {
+  if (status === 'recu') return 'Reçu';
+  if (status === 'envoye') return 'Envoyé';
+  return 'Manuel';
+}
+
+function getOrderStatusBadgeClass(status: SavedOrderSummary['deliveryStatus']): string {
+  if (status === 'recu') return 'bg-[#E4F6F7] text-[#082A4E] border border-[#3BB0B5]/50';
+  if (status === 'envoye') return 'bg-emerald-50 text-emerald-700';
+  return 'bg-[#F4F7F9] text-[#4A5D70]';
+}
+
 const PAGE_SIZE = 100;
+const VIEWED_ORDERS_KEY_PREFIX = 'dekhil-admin-viewed-orders-v1';
+
+function getViewedOrdersStorageKey(isDemoMode: boolean, userId?: string): string {
+  if (isDemoMode) return `${VIEWED_ORDERS_KEY_PREFIX}:demo`;
+  return userId ? `${VIEWED_ORDERS_KEY_PREFIX}:${userId}` : `${VIEWED_ORDERS_KEY_PREFIX}:anon`;
+}
+
+function readViewedOrderIds(storageKey: string): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((id): id is string => typeof id === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+function writeViewedOrderIds(storageKey: string, ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const entries = Array.from(ids);
+    const trimmed = entries.length > 500 ? entries.slice(entries.length - 500) : entries;
+    window.localStorage.setItem(storageKey, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 const DEMO_PROFILES: Record<string, DoctorProfile> = {
   'demo-dr-a': {
@@ -247,6 +296,15 @@ function sanitizeCsvCell(value: string): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): SavedOrderSummary {
   const data = docSnap.data() as Record<string, unknown>;
   const ts = data.createdAt as { toMillis?: () => number } | undefined;
@@ -267,7 +325,12 @@ function mapOrderDoc(docSnap: QueryDocumentSnapshot<DocumentData>): SavedOrderSu
     attachmentNames: Array.isArray(data.attachmentNames)
       ? data.attachmentNames.filter((t): t is string => typeof t === 'string')
       : [],
-    deliveryStatus: data.deliveryStatus === 'envoye' ? 'envoye' : 'manuel',
+    deliveryStatus:
+      data.deliveryStatus === 'recu'
+        ? 'recu'
+        : data.deliveryStatus === 'envoye'
+          ? 'envoye'
+          : 'manuel',
     createdAtMs: ts?.toMillis ? ts.toMillis() : Date.now(),
   };
 }
@@ -308,7 +371,13 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
   } | null>(null);
 
   const isDemoMode = previewMode && !(user && isAdmin);
-  const activeOrders = isDemoMode ? demoOrders : orders;
+  const [demoStatusOverrides, setDemoStatusOverrides] = useState<Record<string, 'recu'>>({});
+  const activeOrders = useMemo(() => {
+    if (!isDemoMode) return orders;
+    return demoOrders.map((ord) =>
+      demoStatusOverrides[ord.id] ? { ...ord, deliveryStatus: demoStatusOverrides[ord.id] } : ord
+    );
+  }, [isDemoMode, orders, demoOrders, demoStatusOverrides]);
   const activeDoctorProfiles = isDemoMode ? DEMO_PROFILES : doctorProfiles;
 
   // Filter & sort state
@@ -321,9 +390,155 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [sortBy, setSortBy] = useState<SortOption>('date-desc');
 
-  // Detail modal & printing state
+  // Detail modal, viewed tracking, receipt notification & printing state
   const [activeOrder, setActiveOrder] = useState<SavedOrderSummary | null>(null);
+  const [receiptNotice, setReceiptNotice] = useState<{
+    tone: 'success' | 'info' | 'warning';
+    text: string;
+  } | null>(null);
   const [printPortalTarget, setPrintPortalTarget] = useState<HTMLElement | null>(null);
+  const [showIframePrintHint, setShowIframePrintHint] = useState(false);
+
+  const viewedStorageKey = getViewedOrdersStorageKey(isDemoMode, user?.uid);
+  const [viewedOrderIds, setViewedOrderIds] = useState<Set<string>>(() =>
+    readViewedOrderIds(viewedStorageKey)
+  );
+
+  useEffect(() => {
+    setViewedOrderIds(readViewedOrderIds(viewedStorageKey));
+  }, [viewedStorageKey]);
+
+  const markOrderViewed = useCallback(
+    (orderId: string) => {
+      setViewedOrderIds((prev) => {
+        if (prev.has(orderId)) return prev;
+        const next = new Set(prev);
+        next.add(orderId);
+        writeViewedOrderIds(viewedStorageKey, next);
+        return next;
+      });
+    },
+    [viewedStorageKey]
+  );
+
+  const markOrderReceivedAndNotify = useCallback(
+    async (ord: SavedOrderSummary) => {
+      if (isDemoMode) {
+        setDemoStatusOverrides((prev) => ({ ...prev, [ord.id]: 'recu' }));
+        setActiveOrder((prev) =>
+          prev && prev.id === ord.id ? { ...prev, deliveryStatus: 'recu' } : prev
+        );
+        setReceiptNotice({
+          tone: 'info',
+          text: 'Mode aperçu : statut passé de Envoyé à Reçu (en mode réel, un e-mail est envoyé automatiquement au médecin).',
+        });
+        return;
+      }
+
+      if (!user || !isAdmin) return;
+
+      // Persist Envoyé -> Reçu in Firestore
+      try {
+        await updateDoc(doc(db, 'orders', ord.id), { deliveryStatus: 'recu' });
+        setOrders((prev) =>
+          prev.map((item) => (item.id === ord.id ? { ...item, deliveryStatus: 'recu' } : item))
+        );
+        setActiveOrder((prev) =>
+          prev && prev.id === ord.id ? { ...prev, deliveryStatus: 'recu' } : prev
+        );
+      } catch (err) {
+        logFirestoreError(err, OperationType.UPDATE, `orders/${ord.id}`);
+        setReceiptNotice({
+          tone: 'warning',
+          text: 'Impossible de mettre à jour le statut en « Reçu » pour le moment. Vérifiez votre connexion ou vos droits administrateur.',
+        });
+        return;
+      }
+
+      // Look up doctor email from directory or cached slip
+      const docProfile = ord.ownerId ? doctorProfiles[ord.ownerId] : undefined;
+      const doctorEmail = (
+        docProfile?.email ||
+        readCachedOrderSlip(ord.id)?.email ||
+        ''
+      ).trim();
+
+      if (!doctorEmail) {
+        setReceiptNotice({
+          tone: 'warning',
+          text: 'Statut mis à jour : Reçu. Aucune adresse e-mail n’est associée à ce praticien pour envoyer la notification.',
+        });
+        return;
+      }
+
+      setReceiptNotice({
+        tone: 'info',
+        text: `Statut mis à jour : Reçu. Envoi de la confirmation à ${doctorEmail}…`,
+      });
+
+      try {
+        const idToken = await user.getIdToken();
+        const resp = await fetch('/api/orders/notify-received', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            orderId: ord.id,
+            doctorEmail,
+            doctorName: ord.doctorName || docProfile?.fullName || 'Docteur',
+            patientName: ord.patientName || undefined,
+            requestTypeLabel: REQUEST_LABELS[ord.requestType] || ord.requestType,
+            orderDate: new Date(ord.createdAtMs).toLocaleDateString('fr-FR'),
+            selectedTeeth: ord.selectedTeeth,
+            shadeCode: ord.shadeCode || undefined,
+          }),
+        });
+
+        const payload = (await resp.json().catch(() => ({}))) as {
+          sent?: boolean;
+          alreadyNotified?: boolean;
+          error?: string;
+        };
+
+        if (!resp.ok || !payload.sent) {
+          setReceiptNotice({
+            tone: 'warning',
+            text:
+              payload.error ||
+              'Statut mis à jour : Reçu, mais l’e-mail de confirmation n’a pas pu être envoyé au praticien.',
+          });
+          return;
+        }
+
+        setReceiptNotice({
+          tone: 'success',
+          text: payload.alreadyNotified
+            ? `Statut : Reçu — e-mail de confirmation déjà envoyé à ${doctorEmail}.`
+            : `Statut passé à Reçu — e-mail de confirmation envoyé à ${doctorEmail}.`,
+        });
+      } catch {
+        setReceiptNotice({
+          tone: 'warning',
+          text: 'Statut mis à jour : Reçu, mais une erreur réseau a empêché l’envoi de l’e-mail au praticien.',
+        });
+      }
+    },
+    [isDemoMode, user, isAdmin, doctorProfiles]
+  );
+
+  const handleOpenOrder = useCallback(
+    (ord: SavedOrderSummary) => {
+      markOrderViewed(ord.id);
+      setReceiptNotice(null);
+      setActiveOrder(ord);
+      if (ord.deliveryStatus === 'envoye') {
+        void markOrderReceivedAndNotify(ord);
+      }
+    },
+    [markOrderViewed, markOrderReceivedAndNotify]
+  );
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -331,15 +546,23 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
     if (!node) {
       node = document.createElement('div');
       node.id = 'ddl-print-portal';
-      node.style.display = 'none';
       document.body.appendChild(node);
+    } else {
+      node.style.removeProperty('display');
     }
     setPrintPortalTarget(node);
+    const handleBeforePrint = () => {
+      if (node && node.querySelector('[data-testid="order-slip-print"]')) {
+        document.body.classList.add('printing-order-slip');
+      }
+    };
     const handleAfterPrint = () => {
       document.body.classList.remove('printing-order-slip');
     };
+    window.addEventListener('beforeprint', handleBeforePrint);
     window.addEventListener('afterprint', handleAfterPrint);
     return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
       window.removeEventListener('afterprint', handleAfterPrint);
       document.body.classList.remove('printing-order-slip');
     };
@@ -491,11 +714,32 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
       .sort((a, b) => a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }));
   }, [activeOrders]);
 
+  // Build unique patient name suggestions for #admin-search autocomplete
+  const patientSuggestions = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const ord of activeOrders) {
+      const rawName = (
+        ord.patientName ||
+        (!isDemoMode ? readCachedOrderSlip(ord.id)?.patientName : '') ||
+        ''
+      ).trim();
+      if (!rawName) continue;
+      const key = normalizeSearchText(rawName);
+      if (key && !names.has(key)) {
+        names.set(key, rawName);
+      }
+    }
+    return Array.from(names.values()).sort((a, b) =>
+      a.localeCompare(b, 'fr', { sensitivity: 'base' })
+    );
+  }, [activeOrders, isDemoMode]);
+
   // Apply all filters & sorting
   const filteredOrders = useMemo(() => {
     const fromMs = parseLocalDateStart(dateFrom);
     const toMs = parseLocalDateEnd(dateTo);
-    const q = searchQuery.trim().toLowerCase();
+    const normalizedQuery = normalizeSearchText(searchQuery);
+    const queryTokens = normalizedQuery ? normalizedQuery.split(' ') : [];
 
     const list = activeOrders.filter((ord) => {
       if (selectedDentist !== 'all' && ord.doctorName.trim().toLowerCase() !== selectedDentist) {
@@ -513,24 +757,28 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
       if (statusFilter !== 'all' && ord.deliveryStatus !== statusFilter) {
         return false;
       }
-      if (q) {
+      if (queryTokens.length > 0) {
         const docProfile = ord.ownerId ? activeDoctorProfiles[ord.ownerId] : undefined;
-        const haystack = [
-          ord.id,
-          ord.doctorName,
-          ord.clinicName || '',
-          ord.patientName || '',
-          ord.shadeCode || '',
-          ord.estimateSummary || '',
-          ord.selectedTeeth.join(' '),
-          ord.attachmentNames.join(' '),
-          REQUEST_LABELS[ord.requestType] || ord.requestType,
-          docProfile?.email || '',
-          docProfile?.phone || '',
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
+        const patientName =
+          ord.patientName ||
+          (!isDemoMode ? readCachedOrderSlip(ord.id)?.patientName : '') ||
+          '';
+        const haystack = normalizeSearchText(
+          [
+            patientName,
+            ord.id,
+            ord.doctorName,
+            ord.clinicName || '',
+            ord.shadeCode || '',
+            ord.estimateSummary || '',
+            ord.selectedTeeth.join(' '),
+            ord.attachmentNames.join(' '),
+            REQUEST_LABELS[ord.requestType] || ord.requestType,
+            docProfile?.email || '',
+            docProfile?.phone || '',
+          ].join(' ')
+        );
+        if (!queryTokens.every((token) => haystack.includes(token))) return false;
       }
       return true;
     });
@@ -564,6 +812,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
     searchQuery,
     sortBy,
     activeDoctorProfiles,
+    isDemoMode,
   ]);
 
   const kpis = useMemo(() => {
@@ -636,7 +885,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
         ord.attachmentNames.join(' | '),
         ord.estimateSummary || '',
         ord.estimateTotalDisplay || '',
-        ord.deliveryStatus === 'envoye' ? 'Envoyé' : 'Manuel',
+        getOrderStatusLabel(ord.deliveryStatus),
       ]
         .map(sanitizeCsvCell)
         .join(';');
@@ -657,8 +906,15 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
 
   const handlePrintActiveOrder = () => {
     if (!activeOrder || typeof window === 'undefined') return;
-    document.body.classList.add('printing-order-slip');
-    window.print();
+    const triggered = printOrderSlip11x15(activeOrder.id);
+    if (!triggered || isRunningInIframe()) {
+      setShowIframePrintHint(true);
+    }
+  };
+
+  const handleDownloadPrintableSlip = () => {
+    if (!activeOrder) return;
+    downloadPrintableOrderSlipHtml(activeOrder.id);
   };
 
   const handleLoginSubmit = async (e: FormEvent) => {
@@ -1136,13 +1392,13 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
           className="mt-6 rounded-xl border border-[#DCE5EC] bg-white p-4 sm:p-5"
         >
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-12">
-            {/* Search */}
+            {/* Search (including Patient Name) */}
             <div className="lg:col-span-4">
               <label
                 htmlFor="admin-search"
                 className="block text-[11px] font-semibold uppercase tracking-wider text-[#66798C]"
               >
-                Recherche libre
+                Nom du patient / Recherche
               </label>
               <div className="relative mt-1.5">
                 <Search
@@ -1152,11 +1408,17 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                 <input
                   id="admin-search"
                   type="search"
+                  list="admin-patient-suggestions"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Patient, dentiste, cabinet, dents, teinte…"
+                  placeholder="Nom du patient, dentiste, cabinet, dents, teinte…"
                   className="h-10 w-full rounded-md border border-[#DCE5EC] bg-white pl-9 pr-3 text-sm text-[#1E2E3E] placeholder:text-[#8EA0B2] focus:border-[#082A4E] focus:outline-none focus:ring-2 focus:ring-[#3BB0B5]/30"
                 />
+                <datalist id="admin-patient-suggestions">
+                  {patientSuggestions.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
               </div>
             </div>
 
@@ -1222,6 +1484,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
               >
                 <option value="all">Tous</option>
                 <option value="envoye">Envoyé</option>
+                <option value="recu">Reçu</option>
                 <option value="manuel">Manuel</option>
               </select>
             </div>
@@ -1388,11 +1651,14 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                       const d = new Date(ord.createdAtMs);
                       const docProfile = ord.ownerId ? activeDoctorProfiles[ord.ownerId] : undefined;
                       const clinic = ord.clinicName || docProfile?.clinicName;
+                      const isUnseen = !viewedOrderIds.has(ord.id) && ord.deliveryStatus !== 'recu';
                       return (
                         <tr
                           key={ord.id}
-                          onClick={() => setActiveOrder(ord)}
-                          className="cursor-pointer transition-colors hover:bg-[#F2FBFB]"
+                          onClick={() => handleOpenOrder(ord)}
+                          className={`cursor-pointer transition-colors hover:bg-[#F2FBFB] ${
+                            isUnseen ? 'bg-[#F0FAFB]/70' : ''
+                          }`}
                         >
                           <td className="whitespace-nowrap px-4 py-3.5 align-top">
                             <p className="font-mono text-xs font-semibold tabular-nums text-[#082A4E]">
@@ -1459,23 +1725,30 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 align-top">
                             <span
-                              className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                ord.deliveryStatus === 'envoye'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : 'bg-[#F4F7F9] text-[#4A5D70]'
-                              }`}
+                              className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${getOrderStatusBadgeClass(
+                                ord.deliveryStatus
+                              )}`}
                             >
-                              {ord.deliveryStatus === 'envoye' ? 'Envoyé' : 'Manuel'}
+                              {getOrderStatusLabel(ord.deliveryStatus)}
                             </span>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-right align-top">
                             <button
                               type="button"
+                              aria-label={
+                                isUnseen
+                                  ? `Voir et marquer comme reçue la commande de ${ord.doctorName}`
+                                  : `Voir la commande de ${ord.doctorName}`
+                              }
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setActiveOrder(ord);
+                                handleOpenOrder(ord);
                               }}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#DCE5EC] bg-white px-2.5 py-1 text-xs font-medium text-[#082A4E] hover:border-[#1F8286] hover:text-[#1F8286] transition-colors cursor-pointer"
+                              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                                isUnseen
+                                  ? 'ddl-unseen-blink border-[#082A4E] bg-[#1F8286] text-white'
+                                  : 'border-[#DCE5EC] bg-white font-medium text-[#082A4E] hover:border-[#1F8286] hover:text-[#1F8286]'
+                              }`}
                             >
                               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>Voir</span>
@@ -1494,11 +1767,14 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                   const d = new Date(ord.createdAtMs);
                   const docProfile = ord.ownerId ? activeDoctorProfiles[ord.ownerId] : undefined;
                   const clinic = ord.clinicName || docProfile?.clinicName;
+                  const isUnseen = !viewedOrderIds.has(ord.id) && ord.deliveryStatus !== 'recu';
                   return (
                     <li
                       key={ord.id}
-                      onClick={() => setActiveOrder(ord)}
-                      className="cursor-pointer p-4 transition-colors hover:bg-[#F2FBFB]"
+                      onClick={() => handleOpenOrder(ord)}
+                      className={`cursor-pointer p-4 transition-colors hover:bg-[#F2FBFB] ${
+                        isUnseen ? 'bg-[#F0FAFB]/70' : ''
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -1507,15 +1783,21 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                           </p>
                           {clinic && <p className="truncate text-xs text-[#66798C]">{clinic}</p>}
                         </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            ord.deliveryStatus === 'envoye'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-[#F4F7F9] text-[#4A5D70]'
-                          }`}
-                        >
-                          {ord.deliveryStatus === 'envoye' ? 'Envoyé' : 'Manuel'}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {isUnseen && (
+                            <span className="ddl-unseen-blink inline-flex items-center gap-1 rounded border border-[#082A4E] bg-[#1F8286] px-2 py-0.5 text-[11px] font-semibold text-white">
+                              <Eye className="h-3 w-3" aria-hidden="true" />
+                              <span>Voir</span>
+                            </span>
+                          )}
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${getOrderStatusBadgeClass(
+                              ord.deliveryStatus
+                            )}`}
+                          >
+                            {getOrderStatusLabel(ord.deliveryStatus)}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4A5D70]">
@@ -1602,7 +1884,7 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
           role="dialog"
           aria-modal="true"
           aria-label="Détail de la commande"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#082A4E]/50 p-4 backdrop-blur-[2px]"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-[#082A4E]/50 p-4 backdrop-blur-[2px]"
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveOrder(null);
           }}
@@ -1640,7 +1922,20 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveOrder(null)}
+                  onClick={handleDownloadPrintableSlip}
+                  title="Télécharger la fiche autonome 11×15 cm"
+                  aria-label="Télécharger la fiche 11×15 cm"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/20 transition-colors cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5 text-[#5CD0D5]" aria-hidden="true" />
+                  <span className="hidden md:inline">Fiche 11×15</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowIframePrintHint(false);
+                    setActiveOrder(null);
+                  }}
                   aria-label="Fermer la fiche"
                   className="rounded p-1 text-white/75 hover:bg-white/15 hover:text-white transition-colors cursor-pointer"
                 >
@@ -1648,6 +1943,39 @@ export function AdminOrdersPanel({ onBackToSite }: AdminOrdersPanelProps) {
                 </button>
               </div>
             </div>
+
+            {receiptNotice && (
+              <div
+                role="status"
+                className={`border-b px-5 py-2.5 text-xs font-medium ${
+                  receiptNotice.tone === 'success'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : receiptNotice.tone === 'warning'
+                      ? 'border-amber-200 bg-amber-50 text-amber-950'
+                      : 'border-[#B8D8E6] bg-[#E8F6F8] text-[#082A4E]'
+                }`}
+              >
+                {receiptNotice.text}
+              </div>
+            )}
+
+            {showIframePrintHint && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-950">
+                <span>
+                  Si la fenêtre d’impression est bloquée par l’aperçu intégré, ouvrez le site dans
+                  un onglet navigateur ou téléchargez la fiche prête à imprimer en{' '}
+                  <strong>11 × 15 cm</strong>.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDownloadPrintableSlip}
+                  className="inline-flex shrink-0 items-center gap-1 rounded bg-[#082A4E] px-2.5 py-1 font-semibold text-white hover:bg-[#0F3B69] transition-colors cursor-pointer"
+                >
+                  <Download className="h-3 w-3 text-[#5CD0D5]" aria-hidden="true" />
+                  <span>Télécharger la fiche 11×15</span>
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-6 overflow-y-auto bg-[#F4F7F9] p-5 md:grid-cols-12">
               {/* Left: Dentist & Order Info */}

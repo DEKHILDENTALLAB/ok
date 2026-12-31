@@ -562,12 +562,18 @@ export function DoctorAccountCard({ embedded = false }: DoctorAccountCardProps) 
                               )}
                               <span
                                 className={`font-medium ${
-                                  ord.deliveryStatus === 'envoye'
-                                    ? 'text-emerald-700'
-                                    : 'text-[#66798c]'
+                                  ord.deliveryStatus === 'recu'
+                                    ? 'text-[#1f8286]'
+                                    : ord.deliveryStatus === 'envoye'
+                                      ? 'text-emerald-700'
+                                      : 'text-[#66798c]'
                                 }`}
                               >
-                                {ord.deliveryStatus === 'envoye' ? 'Envoyé' : 'Brouillon'}
+                                {ord.deliveryStatus === 'recu'
+                                  ? 'Reçu · En cours'
+                                  : ord.deliveryStatus === 'envoye'
+                                    ? 'Envoyé'
+                                    : 'Brouillon'}
                               </span>
                               <Eye
                                 className={`h-3.5 w-3.5 transition-colors ${

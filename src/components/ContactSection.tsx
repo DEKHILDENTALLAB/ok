@@ -182,16 +182,24 @@ export function ContactSection({
     if (!node) {
       node = document.createElement('div');
       node.id = 'ddl-print-portal';
-      node.style.display = 'none';
       document.body.appendChild(node);
+    } else {
+      node.style.removeProperty('display');
     }
     setPrintPortalTarget(node);
 
+    const handleBeforePrint = () => {
+      if (node && node.querySelector('[data-testid="order-slip-print"]')) {
+        document.body.classList.add('printing-order-slip');
+      }
+    };
     const handleAfterPrint = () => {
       document.body.classList.remove('printing-order-slip');
     };
+    window.addEventListener('beforeprint', handleBeforePrint);
     window.addEventListener('afterprint', handleAfterPrint);
     return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
       window.removeEventListener('afterprint', handleAfterPrint);
       document.body.classList.remove('printing-order-slip');
     };

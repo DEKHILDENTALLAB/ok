@@ -351,9 +351,11 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
       style={
         forPrint
           ? {
-              width: '11cm',
-              minHeight: '15cm',
-              maxWidth: '11cm',
+              width: '10.6cm',
+              height: '14.6cm',
+              maxWidth: '10.6cm',
+              maxHeight: '14.6cm',
+              boxSizing: 'border-box',
               WebkitPrintColorAdjust: 'exact',
               printColorAdjust: 'exact',
             }
@@ -369,7 +371,11 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
       } ${className}`}
     >
       {/* Subtle aqua-to-white top wave background */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#e7f8fc] via-[#f7fdff] to-[#d9f3fa] px-3 pt-2.5 pb-2">
+      <div
+        className={`relative overflow-hidden bg-gradient-to-br from-[#e7f8fc] via-[#f7fdff] to-[#d9f3fa] ${
+          forPrint ? 'px-2.5 pt-2 pb-1.5' : 'px-3 pt-2.5 pb-2'
+        }`}
+      >
         {/* Decorative top wave ribbon */}
         <svg
           viewBox="0 0 420 52"
@@ -420,7 +426,7 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
               <img
                 src={SLIP_LAB_COORDS.logoUrl}
                 alt="Dekhil Dental Lab"
-                className="h-11 w-11 shrink-0 object-contain"
+                className={`${forPrint ? 'h-9 w-9' : 'h-11 w-11'} shrink-0 object-contain`}
               />
               <div className="border-l-2 border-[#082a4e] pl-1.5 leading-none">
                 <p className="font-display text-[17px] font-extrabold tracking-tight text-[#082a4e]">
@@ -458,7 +464,7 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
           </div>
 
           {/* Middle visual implant graphic */}
-          <div className="hidden items-center justify-center sm:flex">
+          <div className={forPrint ? 'hidden' : 'hidden items-center justify-center sm:flex'}>
             <ImplantAccent />
           </div>
 
@@ -496,9 +502,17 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
       </div>
 
       {/* Main Form Body */}
-      <div className="relative flex flex-1 flex-col gap-2.5 px-3 pt-2 pb-2">
+      <div
+        className={`relative flex min-h-0 flex-1 flex-col ${
+          forPrint ? 'gap-1.5 px-2.5 pt-1.5 pb-1' : 'gap-2.5 px-3 pt-2 pb-2'
+        }`}
+      >
         {/* Order Number Pill Bar */}
-        <div className="flex items-center gap-2 rounded-full border-[1.5px] border-[#082a4e] bg-white px-2.5 py-1 shadow-2xs">
+        <div
+          className={`flex items-center gap-2 rounded-full border-[1.5px] border-[#082a4e] bg-white shadow-2xs ${
+            forPrint ? 'px-2 py-0.5' : 'px-2.5 py-1'
+          }`}
+        >
           <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-[#00a6c7] to-[#082a4e] text-white">
             <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
@@ -511,15 +525,19 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
         </div>
 
         {/* Two-column middle section: Patient & Teinte (Left) + Accurate FDI Chart (Right) */}
-        <div className="grid grid-cols-12 items-stretch gap-2.5">
+        <div className={`grid grid-cols-12 items-stretch ${forPrint ? 'gap-1.5' : 'gap-2.5'}`}>
           {/* Left column */}
-          <div className="col-span-5 flex flex-col gap-2.5">
+          <div className={`col-span-5 flex flex-col ${forPrint ? 'gap-1.5' : 'gap-2.5'}`}>
             {/* Informations patient */}
             <div className="relative flex flex-1 flex-col pt-2.5">
               <div className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#082a4e] px-2.5 py-0.5 text-[9.5px] font-bold text-white shadow-xs">
                 Informations patient
               </div>
-              <div className="relative flex flex-1 flex-col justify-between overflow-hidden rounded-xl border-[1.5px] border-[#082a4e] bg-white px-2.5 pt-4 pb-3">
+              <div
+                className={`relative flex flex-1 flex-col justify-between overflow-hidden rounded-xl border-[1.5px] border-[#082a4e] bg-white px-2.5 ${
+                  forPrint ? 'pt-3.5 pb-2.5' : 'pt-4 pb-3'
+                }`}
+              >
                 <div className="relative z-10">
                   <p className="text-[10px] font-extrabold text-[#082a4e]">NOM :</p>
                   <p className="mt-1 min-h-[16px] border-b-[1.5px] border-dotted border-[#082a4e] pb-0.5 text-[11px] font-bold text-[#0f2744] break-words">
@@ -592,7 +610,9 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
                   ? `Schéma dentaire FDI — dents sélectionnées : ${data.selectedTeeth.join(', ')}`
                   : 'Schéma dentaire FDI — aucune dent sélectionnée'
               }
-              className="mx-auto block h-auto w-full max-w-[218px]"
+              className={`mx-auto block h-auto w-full ${
+                forPrint ? 'max-h-[176px] max-w-[152px]' : 'max-w-[218px]'
+              }`}
             >
               {/* Midline horizontal navy divider */}
               <line
@@ -732,11 +752,15 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
         </div>
 
         {/* Full-width bottom box: NATURE DES TRAVAUX */}
-        <div className="relative flex flex-1 flex-col pt-2.5">
+        <div className="relative flex min-h-0 flex-1 flex-col pt-2.5">
           <div className="absolute top-0 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#082a4e] px-5 py-0.5 text-[10.5px] font-extrabold tracking-[0.06em] text-white shadow-xs">
             NATURE DES TRAVAUX
           </div>
-          <div className="relative flex flex-1 flex-col justify-between rounded-xl border-[1.5px] border-[#082a4e] bg-white px-3 pt-4 pb-2">
+          <div
+            className={`relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-xl border-[1.5px] border-[#082a4e] bg-white ${
+              forPrint ? 'px-2.5 pt-3.5 pb-1.5' : 'px-3 pt-4 pb-2'
+            }`}
+          >
             {/* Flanking teal horizontal rules beside header */}
             <div className="pointer-events-none absolute top-2.5 right-3 left-3 flex items-center justify-between" aria-hidden="true">
               <span className="h-[1.5px] w-[18%] bg-[#00a6c7]" />
@@ -744,11 +768,13 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
             </div>
 
             {/* Dynamic dotted order lines */}
-            <div className="relative z-10 space-y-1">
+            <div className={`relative z-10 ${forPrint ? 'space-y-0.5' : 'space-y-1'}`}>
               {workLines.map((line, idx) => (
                 <p
                   key={`${idx}-${line.slice(0, 12)}`}
-                  className="border-b border-dotted border-[#5e7488] pb-0.5 text-[9.5px] font-medium leading-[1.3] text-[#0f2744] break-words"
+                  className={`border-b border-dotted border-[#5e7488] pb-0.5 font-medium text-[#0f2744] break-words ${
+                    forPrint ? 'text-[9px] leading-[1.22]' : 'text-[9.5px] leading-[1.3]'
+                  }`}
                 >
                   {line}
                 </p>
@@ -756,14 +782,14 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
               {Array.from({ length: Math.max(0, minLines - workLines.length) }).map((_, idx) => (
                 <div
                   key={`pad-${idx}`}
-                  className="h-3.5 border-b border-dotted border-[#94a3b8]"
+                  className={`${forPrint ? 'h-2.5' : 'h-3.5'} border-b border-dotted border-[#94a3b8]`}
                   aria-hidden="true"
                 />
               ))}
             </div>
 
             {/* Delivery Date + happy tooth mark */}
-            <div className="relative z-10 mt-2 flex items-end justify-between gap-2">
+            <div className={`relative z-10 flex items-end justify-between gap-2 ${forPrint ? 'mt-1.5' : 'mt-2'}`}>
               <div className="flex min-w-0 flex-1 items-baseline gap-1.5 pb-0.5">
                 <span className="shrink-0 text-[10px] font-extrabold tracking-wide text-[#082a4e]">
                   DATE DE LIVRAISON :
@@ -779,7 +805,7 @@ export function OrderSlipCard({ data, forPrint = false, className = '' }: OrderS
       </div>
 
       {/* Bottom layered navy / white / cyan wave footer */}
-      <div className="relative mt-auto h-9 w-full overflow-hidden">
+      <div className={`relative mt-auto w-full shrink-0 overflow-hidden ${forPrint ? 'h-6' : 'h-9'}`}>
         <svg
           viewBox="0 0 420 50"
           preserveAspectRatio="none"

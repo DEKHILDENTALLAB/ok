@@ -417,6 +417,12 @@
   .ddl-drift-horizontal {
     animation: none;
   }
+  .ddl-unseen-blink {
+    animation: none;
+    background-color: #1f8286;
+    border-color: #082a4e;
+    color: #ffffff;
+  }
   *,
   *::before,
   *::after {
@@ -426,41 +432,96 @@
   }
 }
 
-@media print {
-  @page {
-    size: 11cm 15cm;
-    margin: 0;
+@keyframes ddl-unseen-blink {
+  0%,
+  100% {
+    background-color: #1f8286;
+    border-color: #082a4e;
+    color: #ffffff;
+    box-shadow: 0 0 0 0 rgba(31, 130, 134, 0.55);
   }
+  50% {
+    background-color: #dff6f7;
+    border-color: #1f8286;
+    color: #082a4e;
+    box-shadow: 0 0 0 6px rgba(59, 176, 181, 0);
+  }
+}
+
+.ddl-unseen-blink {
+  animation: ddl-unseen-blink 1.4s ease-in-out infinite;
+}
+
+#ddl-print-portal {
+  display: none;
+}
+
+@page {
+  size: 11cm 15cm;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    display: block !important;
+    width: 11cm !important;
+    height: 15cm !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 11cm !important;
+    max-height: 15cm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #ffffff !important;
+    color: #082a4e !important;
+    overflow: hidden !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   header,
   footer,
   .no-print {
     display: none !important;
   }
-  body {
-    background: #ffffff !important;
-    color: #082a4e !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-  body.printing-order-slip {
-    width: 11cm !important;
-    height: 15cm !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-  }
-  body.printing-order-slip > *:not(#ddl-print-portal) {
+
+  body.printing-order-slip > *:not(#ddl-print-portal),
+  body:has(> #ddl-print-portal > [data-testid="order-slip-print"]) > *:not(#ddl-print-portal) {
     display: none !important;
   }
-  body.printing-order-slip > #ddl-print-portal {
-    display: block !important;
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
+
+  body.printing-order-slip > #ddl-print-portal,
+  body:has(> #ddl-print-portal > [data-testid="order-slip-print"]) > #ddl-print-portal {
+    display: flex !important;
+    position: static !important;
+    align-items: center !important;
+    justify-content: center !important;
     width: 11cm !important;
     height: 15cm !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 2mm !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
     background: #ffffff !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  body.printing-order-slip > #ddl-print-portal > [data-testid="order-slip-print"],
+  body:has(> #ddl-print-portal > [data-testid="order-slip-print"]) > #ddl-print-portal > [data-testid="order-slip-print"] {
+    width: 10.6cm !important;
+    height: 14.6cm !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    margin: 0 auto !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    box-sizing: border-box !important;
+    transform: none !important;
   }
 }

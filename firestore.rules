@@ -94,8 +94,18 @@ service cloud.firestore {
         isValidOptionalString(data, 'estimateSummary', 1000) &&
         isValidOptionalString(data, 'estimateTotalDisplay', 32) &&
         isValidBoundedStringList(data, 'attachmentNames', 15) &&
-        data.deliveryStatus in ['envoye', 'manuel'] &&
+        data.deliveryStatus in ['envoye', 'manuel', 'recu'] &&
         data.createdAt is timestamp;
+    }
+
+    function isValidAdminOrderReceiptTransition() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus']) &&
+        existing().deliveryStatus == 'envoye' &&
+        incoming().deliveryStatus == 'recu' &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().doctorName == existing().doctorName &&
+        incoming().requestType == existing().requestType &&
+        incoming().createdAt == existing().createdAt;
     }
 
     // Read-only admin registry (managed outside the client SDK)
@@ -135,7 +145,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Doctor order history (append-only, scoped per owner; full read access for verified admins)
+    // Doctor order history (scoped per owner; verified admins may list and mark 'envoye' -> 'recu')
     match /orders/{orderId} {
       allow get: if isValidId(orderId) &&
         isSignedIn() &&
@@ -147,9 +157,13 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         isValidId(orderId) &&
         isValidOrderRecord(incoming()) &&
+        incoming().deliveryStatus in ['envoye', 'manuel'] &&
         incoming().createdAt == request.time;
 
-      allow update: if false;
+      allow update: if isValidId(orderId) &&
+        isAdmin() &&
+        isValidAdminOrderReceiptTransition();
+
       allow delete: if false;
     }
   }

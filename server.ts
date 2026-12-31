@@ -3,6 +3,7 @@ import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import nodemailer from 'nodemailer';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,9 +29,238 @@ const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
 const DEFAULT_LAB_EMAIL = 'labodekhil@gmail.com';
+const ADMIN_EMAILS = ['dekhiljasser50@gmail.com', 'labodekhil@gmail.com'];
 const MAX_TOTAL_ATTACHMENT_BYTES = 22 * 1024 * 1024; // 22 MB safe margin for Gmail
 const MAX_SINGLE_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_FILES_PER_ORDER = 15;
+
+function loadFirebaseProjectId(): string {
+  try {
+    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: unknown };
+      if (typeof parsed.projectId === 'string' && parsed.projectId.trim()) {
+        return parsed.projectId.trim();
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+  return '';
+}
+
+const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
+
+let cachedGoogleCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+async function getGoogleSecureTokenCerts(): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (cachedGoogleCerts && now < cachedGoogleCerts.expiresAt) {
+    return cachedGoogleCerts.certs;
+  }
+  const resp = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+  );
+  if (!resp.ok) {
+    throw new Error('Impossible de récupérer les certificats Firebase.');
+  }
+  const certs = (await resp.json()) as Record<string, string>;
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlSec = maxAgeMatch ? Math.max(300, Math.min(Number(maxAgeMatch[1]), 21600)) : 3600;
+  cachedGoogleCerts = { certs, expiresAt: now + ttlSec * 1000 };
+  return certs;
+}
+
+function decodeBase64Url(segment: string): Buffer {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  return Buffer.from(padded, 'base64');
+}
+
+async function verifyAdminIdToken(
+  authHeader: string | undefined
+): Promise<{ uid: string; email: string } | null> {
+  if (!FIREBASE_PROJECT_ID || !authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  try {
+    const header = JSON.parse(decodeBase64Url(parts[0]).toString('utf8')) as {
+      alg?: string;
+      kid?: string;
+    };
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+      return null;
+    }
+
+    const certs = await getGoogleSecureTokenCerts();
+    const cert = certs[header.kid];
+    if (!cert) return null;
+
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${parts[0]}.${parts[1]}`);
+    verifier.end();
+    const signature = decodeBase64Url(parts[2]);
+    if (!verifier.verify(cert, signature)) {
+      return null;
+    }
+
+    const payload = JSON.parse(decodeBase64Url(parts[1]).toString('utf8')) as {
+      iss?: string;
+      aud?: string;
+      sub?: string;
+      exp?: number;
+      iat?: number;
+      email?: string;
+      email_verified?: boolean;
+    };
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (
+      payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}` ||
+      payload.aud !== FIREBASE_PROJECT_ID ||
+      typeof payload.sub !== 'string' ||
+      !payload.sub ||
+      typeof payload.exp !== 'number' ||
+      payload.exp <= nowSec ||
+      typeof payload.iat !== 'number' ||
+      payload.iat > nowSec + 300 ||
+      typeof payload.email !== 'string' ||
+      payload.email_verified !== true ||
+      !ADMIN_EMAILS.includes(payload.email.trim().toLowerCase())
+    ) {
+      return null;
+    }
+
+    return { uid: payload.sub, email: payload.email.trim().toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const notifiedOrderIds = new Set<string>();
+const notifyRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkNotifyRateLimit(key: string): boolean {
+  const now = Date.now();
+  const current = notifyRateBuckets.get(key);
+  if (!current || now > current.resetAt) {
+    notifyRateBuckets.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return true;
+  }
+  if (current.count >= 40) return false;
+  current.count += 1;
+  return true;
+}
+
+function buildOrderReceivedDoctorEmail(params: {
+  orderId: string;
+  doctorName: string;
+  patientName?: string;
+  requestTypeLabel?: string;
+  orderDate?: string;
+  selectedTeeth?: string[];
+  shadeCode?: string;
+}): { subject: string; text: string; html: string } {
+  const safeOrderRef = params.orderId.slice(0, 32);
+  const subject = sanitizeHeaderValue(
+    `[Dekhil Dental Lab] Commande reçue — En cours de traitement${params.patientName ? ` (${params.patientName})` : ''}`
+  );
+
+  const textLines = [
+    `Bonjour ${params.doctorName},`,
+    '',
+    `Nous vous confirmons la bonne réception de votre demande au laboratoire Dekhil Dental Lab.`,
+    `Votre commande est désormais en cours de traitement par notre équipe technique.`,
+    '',
+    `Récapitulatif :`,
+    `- Référence : ${safeOrderRef}`,
+    params.orderDate ? `- Date d’envoi : ${params.orderDate}` : '',
+    params.requestTypeLabel ? `- Objet : ${params.requestTypeLabel}` : '',
+    params.patientName ? `- Patient : ${params.patientName}` : '',
+    params.selectedTeeth && params.selectedTeeth.length > 0
+      ? `- Dents concernées (FDI) : ${params.selectedTeeth.join(', ')}`
+      : '',
+    params.shadeCode ? `- Teinte VITA : ${params.shadeCode}` : '',
+    '',
+    `Nous vous tiendrons informé(e) dès que le travail sera prêt ou si une précision complémentaire est nécessaire.`,
+    '',
+    `Cordialement,`,
+    `Dekhil Dental Lab — Hammam-Sousse`,
+    `2 Rue Amman, 4011 Hammam-Sousse`,
+    `Tél : 52 045 055 · ${DEFAULT_LAB_EMAIL}`,
+  ].filter(Boolean);
+
+  const detailRows: Array<[string, string]> = [
+    ['Référence', safeOrderRef],
+    ...(params.orderDate ? [['Date d’envoi', params.orderDate] as [string, string]] : []),
+    ...(params.requestTypeLabel ? [['Objet', params.requestTypeLabel] as [string, string]] : []),
+    ...(params.patientName ? [['Patient', params.patientName] as [string, string]] : []),
+    ...(params.selectedTeeth && params.selectedTeeth.length > 0
+      ? [['Dents (FDI)', params.selectedTeeth.join(', ')] as [string, string]]
+      : []),
+    ...(params.shadeCode ? [['Teinte VITA', params.shadeCode] as [string, string]] : []),
+  ];
+
+  const rowsHtml = detailRows
+    .map(
+      ([label, val]) => `
+        <tr>
+          <td style="padding:7px 0;color:#66798c;font-size:13px;border-bottom:1px solid #ebf1f5;width:36%;">${escapeHtml(label)}</td>
+          <td style="padding:7px 0;color:#082a4e;font-size:13px;font-weight:600;border-bottom:1px solid #ebf1f5;">${escapeHtml(val)}</td>
+        </tr>`
+    )
+    .join('');
+
+  const html = `<!doctype html>
+<html lang="fr">
+  <body style="margin:0;padding:24px;background:#f4f7f9;font-family:Arial,Helvetica,sans-serif;color:#1e2e3e;">
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #dce5ec;border-radius:10px;overflow:hidden;">
+      <tr>
+        <td style="background:#082a4e;padding:20px 24px;color:#ffffff;">
+          <p style="margin:0;font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:#5cd0d5;font-weight:bold;">Dekhil Dental Lab</p>
+          <h1 style="margin:6px 0 0;font-size:20px;line-height:1.3;">Commande reçue — En cours de traitement</h1>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:24px;">
+          <p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Bonjour <strong>${escapeHtml(params.doctorName)}</strong>,</p>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;">
+            Nous vous confirmons la bonne réception de votre demande au laboratoire <strong>Dekhil Dental Lab</strong>.
+            Votre commande est actuellement <strong>en cours de traitement</strong> par notre équipe technique.
+          </p>
+          <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;margin:0 0 18px;">
+            ${rowsHtml}
+          </table>
+          <p style="margin:0;font-size:13px;line-height:1.6;color:#4a5d70;">
+            Nous reviendrons vers vous si une précision complémentaire est nécessaire ou dès que la prothèse sera prête.
+          </p>
+        </td>
+      </tr>
+      <tr>
+        <td style="background:#f4f7f9;padding:14px 24px;border-top:1px solid #dce5ec;font-size:12px;color:#66798c;line-height:1.5;">
+          <strong style="color:#082a4e;">Dekhil Dental Lab</strong> — 2 Rue Amman, 4011 Hammam-Sousse<br />
+          Tél : 52 045 055 · ${escapeHtml(DEFAULT_LAB_EMAIL)}
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+
+  return { subject, text: textLines.join('\n'), html };
+}
 
 const STL_EXTENSIONS = ['.stl', '.ply', '.obj', '.zip'];
 const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.heif'];
@@ -709,6 +939,158 @@ async function startServer() {
       }
     }
   );
+
+  app.post('/api/orders/notify-received', async (req: Request, res: Response) => {
+    try {
+      const admin = await verifyAdminIdToken(req.headers.authorization);
+      if (!admin) {
+        res.status(401).json({ sent: false, error: 'Authentification administrateur requise.' });
+        return;
+      }
+
+      if (!checkNotifyRateLimit(admin.uid)) {
+        res.status(429).json({
+          sent: false,
+          error: 'Trop de notifications envoyées récemment. Veuillez patienter.',
+        });
+        return;
+      }
+
+      const body = (req.body || {}) as Record<string, unknown>;
+      const orderId = typeof body.orderId === 'string' ? body.orderId.trim().slice(0, 128) : '';
+      const doctorEmail =
+        typeof body.doctorEmail === 'string' ? body.doctorEmail.trim().slice(0, 160) : '';
+      const doctorName =
+        typeof body.doctorName === 'string' ? body.doctorName.trim().slice(0, 120) : '';
+      const patientName =
+        typeof body.patientName === 'string' ? body.patientName.trim().slice(0, 120) : '';
+      const requestTypeLabel =
+        typeof body.requestTypeLabel === 'string'
+          ? body.requestTypeLabel.trim().slice(0, 120)
+          : '';
+      const orderDate =
+        typeof body.orderDate === 'string' ? body.orderDate.trim().slice(0, 32) : '';
+      const shadeCode =
+        typeof body.shadeCode === 'string' ? body.shadeCode.trim().slice(0, 20) : '';
+      const selectedTeeth = Array.isArray(body.selectedTeeth)
+        ? body.selectedTeeth
+            .filter((t): t is string => typeof t === 'string' && /^\d{2}$/.test(t))
+            .slice(0, 32)
+        : [];
+
+      if (!orderId || !/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
+        res.status(400).json({ sent: false, error: 'Identifiant de commande invalide.' });
+        return;
+      }
+      if (!EMAIL_REGEX.test(doctorEmail)) {
+        res.status(400).json({
+          sent: false,
+          error: 'Aucune adresse e-mail valide trouvée pour ce praticien.',
+        });
+        return;
+      }
+      if (!doctorName) {
+        res.status(400).json({ sent: false, error: 'Nom du praticien requis.' });
+        return;
+      }
+
+      if (notifiedOrderIds.has(orderId)) {
+        res.json({ sent: true, alreadyNotified: true });
+        return;
+      }
+
+      const emailConfig = getEmailConfig();
+      if (!emailConfig.configured) {
+        res.status(503).json({
+          sent: false,
+          configured: false,
+          error:
+            'Statut mis à jour en Reçu, mais l’envoi automatique d’e-mail n’est pas configuré sur le serveur (variables SMTP_USER/SMTP_PASS ou RESEND_API_KEY manquantes).',
+        });
+        return;
+      }
+
+      const { subject, text, html } = buildOrderReceivedDoctorEmail({
+        orderId,
+        doctorName,
+        patientName: patientName || undefined,
+        requestTypeLabel: requestTypeLabel || undefined,
+        orderDate: orderDate || undefined,
+        selectedTeeth,
+        shadeCode: shadeCode || undefined,
+      });
+
+      if (emailConfig.provider === 'resend') {
+        const resendResponse = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${emailConfig.resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: emailConfig.resendFrom,
+            to: [sanitizeHeaderValue(doctorEmail, 160)],
+            reply_to: emailConfig.labEmail,
+            subject,
+            text,
+            html,
+          }),
+        });
+
+        if (!resendResponse.ok) {
+          const errBody = (await resendResponse.json().catch(() => ({}))) as { message?: string };
+          console.error('Resend doctor receipt notification failed:', {
+            status: resendResponse.status,
+            message: errBody?.message,
+          });
+          res.status(502).json({
+            sent: false,
+            error:
+              errBody?.message ||
+              'Le statut est passé à Reçu, mais Resend a refusé l’envoi de l’e-mail au praticien.',
+          });
+          return;
+        }
+
+        notifiedOrderIds.add(orderId);
+        res.json({ sent: true, recipient: doctorEmail, provider: 'resend' });
+        return;
+      }
+
+      const transporter = nodemailer.createTransport({
+        host: emailConfig.host,
+        port: emailConfig.port,
+        secure: emailConfig.secure,
+        requireTLS: emailConfig.requireTLS,
+        auth: {
+          user: emailConfig.user,
+          pass: emailConfig.pass,
+        },
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
+      });
+
+      await transporter.sendMail({
+        from: `"Dekhil Dental Lab" <${emailConfig.user}>`,
+        to: sanitizeHeaderValue(doctorEmail, 160),
+        replyTo: emailConfig.labEmail,
+        subject,
+        text,
+        html,
+      });
+
+      notifiedOrderIds.add(orderId);
+      res.json({ sent: true, recipient: doctorEmail, provider: 'smtp' });
+    } catch (err) {
+      console.error('Doctor receipt notification error:', err instanceof Error ? err.message : err);
+      res.status(502).json({
+        sent: false,
+        error:
+          'Le statut est passé à Reçu, mais l’e-mail de confirmation n’a pas pu être envoyé au praticien.',
+      });
+    }
+  });
 
   // Return JSON 404 for unknown API paths
   app.use('/api', (_req: Request, res: Response) => {

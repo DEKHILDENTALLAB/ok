@@ -106,8 +106,8 @@
         },
         "deliveryStatus": {
           "type": "string",
-          "enum": ["envoye", "manuel"],
-          "description": "Statut d'envoi de la notification e-mail."
+          "enum": ["envoye", "manuel", "recu"],
+          "description": "Statut de la commande : envoye (transmise), manuel (brouillon/envoi direct) ou recu (consultée par le laboratoire et en cours de traitement)."
         },
         "createdAt": {
           "type": "string",

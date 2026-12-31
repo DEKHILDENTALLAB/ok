@@ -63,7 +63,7 @@ export interface SavedOrderSummary {
   estimateSummary?: string;
   estimateTotalDisplay?: string;
   attachmentNames: string[];
-  deliveryStatus: 'envoye' | 'manuel';
+  deliveryStatus: 'envoye' | 'manuel' | 'recu';
   createdAtMs: number;
 }
 
@@ -202,7 +202,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           attachmentNames: Array.isArray(data.attachmentNames)
             ? data.attachmentNames.filter((t): t is string => typeof t === 'string')
             : [],
-          deliveryStatus: data.deliveryStatus === 'envoye' ? 'envoye' : 'manuel',
+          deliveryStatus:
+            data.deliveryStatus === 'recu'
+              ? 'recu'
+              : data.deliveryStatus === 'envoye'
+                ? 'envoye'
+                : 'manuel',
           createdAtMs: ts?.toMillis ? ts.toMillis() : Date.now(),
         };
       });
@@ -242,9 +247,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                   ? data.attachmentNames.filter((t): t is string => typeof t === 'string')
                   : [],
                 deliveryStatus:
-                  data.deliveryStatus === 'envoye'
-                    ? ('envoye' as const)
-                    : ('manuel' as const),
+                  data.deliveryStatus === 'recu'
+                    ? ('recu' as const)
+                    : data.deliveryStatus === 'envoye'
+                      ? ('envoye' as const)
+                      : ('manuel' as const),
                 createdAtMs: ts?.toMillis ? ts.toMillis() : Date.now(),
               };
             })
